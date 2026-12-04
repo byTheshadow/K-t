@@ -1,10 +1,8 @@
-.app-frame{min-height:100svh;position:relative;overflow:hidden;padding:env(safe-area-inset-top) 0 calc(100px + env(safe-area-inset-bottom));}
+.app-frame{min-height:100svh;position:relative;overflow:hidden;padding:env(safe-area-inset-top) 0 calc(32px + env(safe-area-inset-bottom));}
 .app-header{height:86px;padding:20px var(--page-pad);display:flex;align-items:flex-start;justify-content:space-between;position:relative;z-index:3}
 .wordmark{border:0;background:none;font:700 16px var(--font-display);letter-spacing:.06em;cursor:pointer}.wordmark i{display:block;margin-top:6px;font:italic 11px var(--font-accent);letter-spacing:.2em;color:var(--ink-muted)}
 .header-meta{display:flex;align-items:center;gap:24px;font:10px var(--font-mono);letter-spacing:.15em;color:var(--ink-muted)}
 .icon-button{border:1px solid var(--line);background:var(--surface);padding:9px 13px;color:var(--ink);cursor:pointer;backdrop-filter:blur(18px)}
-.floating-nav{position:fixed;z-index:20;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:4px;padding:6px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(22px);box-shadow:0 12px 34px #1715131c}
-.floating-nav button{border:0;border-radius:999px;background:transparent;padding:12px 22px;color:var(--ink-muted);cursor:pointer}.floating-nav button.active{background:var(--ink);color:var(--paper)}
 .loading-screen{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--paper);color:var(--ink-muted);font-size:12px;letter-spacing:.1em}.loading-mark{font:italic 44px var(--font-accent);color:var(--ink);animation:breathe 1.6s ease-in-out infinite alternate}@keyframes breathe{to{opacity:.45;transform:translateY(-4px)}}
 .quantum-loading{position:fixed;inset:0;z-index:100;display:block;overflow:hidden;background:#f4f3ef;color:#161616;font-family:var(--font-body)}
 .loading-waves{position:absolute;inset:0;width:100%;height:100%}
