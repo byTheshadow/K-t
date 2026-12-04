@@ -3,7 +3,7 @@ import { db } from './db';
 const privateTables = [db.memories, db.worldBook, db.knowledge] as const;
 
 export async function deleteWorld(worldId: string): Promise<void> {
-  await db.transaction('rw', db.worlds, db.identities, db.characters, db.sessions, db.messages, db.media, ...privateTables, async () => {
+  await db.transaction('rw', [db.worlds, db.identities, db.characters, db.sessions, db.messages, db.media, ...privateTables], async () => {
     await Promise.all([
       db.identities.where('worldId').equals(worldId).delete(),
       db.characters.where('worldId').equals(worldId).delete(),
