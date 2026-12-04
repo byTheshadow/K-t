@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'kt-shell-';
 const CACHE_NAME = CACHE_PREFIX + 'v2';
-const APP_SHELL = ['/', '/manifest.webmanifest'];
+const APP_ROOT = new URL('./', self.location.href).pathname;
+const APP_SHELL = [APP_ROOT, `${APP_ROOT}manifest.webmanifest`];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(Promise.all([
@@ -33,7 +34,7 @@ self.addEventListener('fetch', (event) => {
       return response;
     }).catch(async () => (
       await caches.match(event.request)
-      || (event.request.mode === 'navigate' ? caches.match('/') : undefined)
+      || (event.request.mode === 'navigate' ? caches.match(APP_ROOT) : undefined)
       || Response.error()
     )),
   );
