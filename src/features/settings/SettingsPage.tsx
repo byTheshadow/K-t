@@ -1,47 +1,62 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { exportBackup, importBackup } from '../../data/backup';
 import { removeOrphanMedia } from '../../data/dataMaintenance';
+import { defaultAiEndpoint, readAiEndpoint, writeAiEndpoint, type AiEndpointSetting } from '../../data/settingsRepository';
+
+const PRIMARY_KEY = 'ai.text.primary';
+const BACKUP_KEY = 'ai.text.backup';
+
+function SettingSection({ number, code, title, description, children }: { number: string; code: string; title: string; description: string; children: React.ReactNode }) {
+  return <section className="settings-section"><div className="settings-section-head"><span className="settings-section-no">{number} / {code}</span><h2>{title}</h2><p>{description}</p><div className="settings-section-en">Fig.{number} — {code.replace(/_/g, ' ')}</div></div><div>{children}</div></section>;
+}
+
+function endpointUrl(baseUrl: string) { return `${baseUrl.replace(/\/+$/, '')}/models`; }
+
+async function fetchModels(endpoint: AiEndpointSetting): Promise<string[]> {
+  if (!endpoint.baseUrl.trim()) throw new Error('请先填写 API Base URL。');
+  const response = await fetch(endpointUrl(endpoint.baseUrl), { headers: endpoint.apiKey.trim() ? { Authorization: `Bearer ${endpoint.apiKey.trim()}` } : undefined });
+  if (!response.ok) throw new Error(`模型列表请求失败（${response.status}）。`);
+  const payload = await response.json() as { data?: Array<{ id?: string }>; models?: Array<{ id?: string } | string> };
+  const rows = payload.data ?? payload.models ?? [];
+  const models = rows.map((item) => typeof item === 'string' ? item : item.id ?? '').filter(Boolean);
+  if (!models.length) throw new Error('接口没有返回可用模型。');
+  return [...new Set(models)].sort();
+}
+
+function EndpointCard({ label, value, onChange, onNotice }: { label: string; value: AiEndpointSetting; onChange: (value: AiEndpointSetting) => void; onNotice: (message: string) => void }) {
+  const [loadingModels, setLoadingModels] = useState(false);
+  const update = (patch: Partial<AiEndpointSetting>) => onChange({ ...value, ...patch });
+  async function refreshModels() {
+    setLoadingModels(true);
+    try { const models = await fetchModels(value); onChange({ ...value, models, modelId: models.includes(value.modelId) ? value.modelId : models[0] }); onNotice(`${label}已获取 ${models.length} 个模型。`); }
+    catch (error) { onNotice(error instanceof Error ? error.message : '获取模型列表失败。'); }
+    finally { setLoadingModels(false); }
+  }
+  return <div className="endpoint-card"><div className="endpoint-heading"><div><span className="endpoint-kicker">{label}</span><h3>{label === '主 API' ? 'Primary text endpoint' : 'Fallback text endpoint'}</h3></div><span className="endpoint-status">{value.modelId ? 'READY' : 'NOT CONFIGURED'}</span></div><div className="settings-field-grid">
+    <label className="settings-field"><span>Provider</span><input value={value.provider} onChange={(event) => update({ provider: event.target.value })} placeholder="OpenAI-compatible" /></label>
+    <label className="settings-field settings-field-wide"><span>API BASE URL</span><input type="url" value={value.baseUrl} onChange={(event) => update({ baseUrl: event.target.value })} placeholder="https://api.example.com/v1" /></label>
+    <label className="settings-field settings-field-wide"><span>API KEY / LOCAL DEVICE STORAGE</span><input type="password" value={value.apiKey} onChange={(event) => update({ apiKey: event.target.value })} placeholder="不会显示在页面中" /></label>
+    <label className="settings-field settings-field-wide"><span>MODEL / FROM {endpointUrl(value.baseUrl || '…')}</span><select value={value.modelId} onChange={(event) => update({ modelId: event.target.value })} disabled={!value.models.length}><option value="">先获取模型列表</option>{value.models.map((model) => <option value={model} key={model}>{model}</option>)}</select></label>
+  </div><div className="endpoint-actions"><button type="button" className="settings-button settings-button-accent" onClick={() => void refreshModels()} disabled={loadingModels}>{loadingModels ? '正在获取…' : '从 /models 获取模型'}</button><span>模型名称不可手动输入</span></div></div>;
+}
 
 export function SettingsPage() {
+  const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  async function downloadBackup() {
-    setBusy(true); setNotice('');
-    try {
-      const blob = await exportBackup();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'K-minus-t-backup.json';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setNotice('备份已生成。请妥善保存，文件包含完整本地数据。');
-    } catch (error) { setNotice(error instanceof Error ? error.message : '导出失败。'); }
-    finally { setBusy(false); }
-  }
-  async function restoreBackup(file?: File) {
-    if (!file) return;
-    setBusy(true); setNotice('');
-    try { await importBackup(file); setNotice('导入完成。请刷新页面查看数据。'); }
-    catch (error) { setNotice(error instanceof Error ? error.message : '导入失败。'); }
-    finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; }
-  }
-  async function cleanMedia() {
-    setBusy(true); setNotice('');
-    try { setNotice('已清理 ' + await removeOrphanMedia() + ' 张未引用图片。'); }
-    catch (error) { setNotice(error instanceof Error ? error.message : '清理失败。'); }
-    finally { setBusy(false); }
-  }
-  return <main className="settings-page"><span className="eyebrow">SYSTEM / PREFERENCES</span><h1>设置</h1>
-    <section className="settings-group"><h2>外观</h2><p>全局界面和各世界主题设置将在后续步骤接入。</p><button disabled>管理主题 <span>稍后开放</span></button></section>
-    <section className="settings-group"><h2>本地数据</h2><p>世界与媒体保存在当前浏览器的本地数据库中。导入备份会替换当前全部本地数据。</p>
-      <button disabled={busy} onClick={() => void downloadBackup()}>导出备份</button>
-      <button disabled={busy} onClick={() => fileInput.current?.click()}>导入备份</button>
-      <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void restoreBackup(event.target.files?.[0])} />
-      <button disabled={busy} onClick={() => void cleanMedia()}>清理未引用图片</button>
-      {notice && <p role="status">{notice}</p>}
-    </section>
-    <section className="settings-group"><h2>AI 连接</h2><p>API Provider 与密钥配置将在聊天接入阶段实现。</p><button disabled>配置 Provider <span>稍后开放</span></button></section>
-  </main>;
+  const [busy, setBusy] = useState(false); const [notice, setNotice] = useState(''); const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [primary, setPrimary] = useState<AiEndpointSetting>(defaultAiEndpoint); const [backup, setBackup] = useState<AiEndpointSetting>(defaultAiEndpoint);
+  useEffect(() => { void Promise.all([readAiEndpoint(PRIMARY_KEY), readAiEndpoint(BACKUP_KEY)]).then(([main, fallback]) => { setPrimary(main); setBackup(fallback); setSettingsLoaded(true); }); }, []);
+  useEffect(() => { if (settingsLoaded) void writeAiEndpoint(PRIMARY_KEY, primary); }, [primary, settingsLoaded]); useEffect(() => { if (settingsLoaded) void writeAiEndpoint(BACKUP_KEY, backup); }, [backup, settingsLoaded]);
+  async function downloadBackup() { setBusy(true); setNotice(''); try { const blob = await exportBackup(); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'K-minus-t-backup.json'; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 60_000); setNotice('备份已生成。请妥善保存，文件包含完整本地数据。'); } catch (error) { setNotice(error instanceof Error ? error.message : '导出失败。'); } finally { setBusy(false); } }
+  async function restoreBackup(file?: File) { if (!file) return; setBusy(true); setNotice(''); try { const confirmed = window.confirm('导入备份会替换当前全部本地数据，是否继续？'); if (!confirmed) return; await importBackup(file, { replaceExisting: true }); setNotice('导入完成。请刷新页面查看数据。'); } catch (error) { setNotice(error instanceof Error ? error.message : '导入失败。'); } finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; } }
+  async function cleanMedia() { setBusy(true); setNotice(''); try { setNotice('已清理 ' + await removeOrphanMedia() + ' 张未引用图片。'); } catch (error) { setNotice(error instanceof Error ? error.message : '清理失败。'); } finally { setBusy(false); } }
+  return <main className="settings-v3-page"><div className="settings-bg-orb settings-bg-orb-one" aria-hidden="true" /><div className="settings-bg-orb settings-bg-orb-two" aria-hidden="true" /><svg className="settings-deco" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><line x1="-50" y1="780" x2="1050" y2="210" /><line x1="180" y1="-20" x2="180" y2="1020" className="settings-deco-accent" strokeDasharray="6 6" /><path d="M -80 260 Q 420 120 1080 540" /><circle cx="820" cy="240" r="140" /></svg><div className="settings-giant-type" aria-hidden="true">Preferences</div>
+    <header className="settings-topbar"><button className="settings-back" type="button" onClick={() => navigate('/')}>返回大厅</button><div className="settings-clock"><b>{new Date().toLocaleTimeString('zh-CN', { hour12: false })}</b><span>SYSTEM // PREFERENCES</span></div></header>
+    <div className="settings-container"><div className="settings-strip"><span>ARCHIVE // CONFIG_MATRIX_V1</span><span className="settings-barcode" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span><span>LOCAL DEVICE // PRIVATE</span></div><section className="settings-hero"><span className="settings-corner settings-corner-tl" /><span className="settings-corner settings-corner-br" /><div className="settings-hero-title"><span>SYS-00</span><h1>系统设定</h1><em>Preferences &amp; Theme</em></div><p>所有配置与世界记忆均保存在当前设备本地。<br />在这里调整系统连接与数据边界。</p></section>
+      <SettingSection number="01" code="AESTHETICS" title="外观与主题" description="加载页与世界大厅的视觉系统保持可替换，主题能力逐步开放。"><div className="settings-placeholder"><span className="settings-placeholder-dot" />主题 token 与世界级主题编辑将在视觉方案确认后接入。</div></SettingSection>
+      <SettingSection number="02" code="INTELLIGENCE" title="AI 接口与密钥" description="主 API 失败时自动尝试备用 API。密钥仅保存在当前设备本地，不提供模型名称自由输入。"><div className="endpoint-stack"><EndpointCard label="主 API" value={primary} onChange={setPrimary} onNotice={setNotice} /><EndpointCard label="备用 API" value={backup} onChange={setBackup} onNotice={setNotice} /></div></SettingSection>
+      <SettingSection number="03" code="EXTENSIONS" title="扩展接口" description="为图片识别和云端推送保留独立边界，不与普通文字聊天配置混用。"><div className="extension-list"><div><b>图片识别 Provider</b><span>预留接口，后续用于图片理解与识别。</span><em>NOT CONNECTED</em></div><div><b>云端推送 Provider</b><span>预留接口，后续用于主动消息与系统推送。</span><em>NOT CONNECTED</em></div></div></SettingSection>
+      <SettingSection number="04" code="BACKUP" title="本地数据与备份" description="建议定期导出 JSON 备份。导入备份会替换当前全部本地业务数据。"><div className="settings-actions"><button type="button" className="settings-button settings-button-accent" disabled={busy} onClick={() => void downloadBackup()}>导出全部备份</button><button type="button" className="settings-button" disabled={busy} onClick={() => fileInput.current?.click()}>从备份恢复</button><button type="button" className="settings-button" disabled={busy} onClick={() => void cleanMedia()}>清理未引用图片</button><input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void restoreBackup(event.target.files?.[0])} /></div>{notice && <p className="settings-notice" role="status">{notice}</p>}</SettingSection>
+    </div></main>;
 }

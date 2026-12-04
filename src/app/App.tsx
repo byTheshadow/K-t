@@ -42,7 +42,7 @@ function LoadingGate({ children }: { children: React.ReactNode }) {
 function AppFrame() {
   const navigate = useNavigate();
   const location = useLocation();
-  const showUtilityHeader = location.pathname !== '/';
+  const showUtilityHeader = location.pathname !== '/' && location.pathname !== '/settings';
   return <div className="app-frame">
     {showUtilityHeader && <header className="app-header">
       <button className="wordmark" onClick={() => navigate('/')} aria-label="回到世界大厅">K(−t)</button>
@@ -58,5 +58,5 @@ function AppFrame() {
 }
 
 export function App() {
-  return <BrowserRouter><LoadingGate><AppFrame /></LoadingGate></BrowserRouter>;
+  return <BrowserRouter basename={import.meta.env.BASE_URL}><LoadingGate><AppFrame /></LoadingGate></BrowserRouter>;
 }
