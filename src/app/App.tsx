@@ -7,17 +7,29 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { LoadingScreen } from '../features/loading/LoadingScreen';
 import './app.css';
 
+const MIN_LOADING_MS = 3000;
+
+function waitForMinimumLoadingTime() {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, MIN_LOADING_MS);
+  });
+}
+
 function LoadingGate({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [dbError, setDbError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    db.open().then(() => {
-      if (alive) { setDbError(''); setReady(true); }
-    }).catch((error) => {
-      console.error('Local database failed to open', error);
-      if (alive) setDbError(error instanceof Error ? error.message : '未知错误');
+    Promise.allSettled([db.open(), waitForMinimumLoadingTime()]).then(([databaseResult]) => {
+      if (!alive) return;
+      if (databaseResult.status === 'rejected') {
+        console.error('Local database failed to open', databaseResult.reason);
+        setDbError(databaseResult.reason instanceof Error ? databaseResult.reason.message : '未知错误');
+        return;
+      }
+      setDbError('');
+      setReady(true);
     });
     return () => { alive = false; };
   }, [attempt]);
