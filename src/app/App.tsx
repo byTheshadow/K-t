@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useLocation, BrowserRouter, Routes, Route } from 'react-router-dom';
+import { db } from '../data/db';
+import { WorldHall } from '../features/worlds/WorldHall';
+import { CreateWorld } from '../features/worlds/CreateWorld';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { LoadingScreen } from '../features/loading/LoadingScreen';
+import './app.css';
+
+function LoadingGate({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [dbError, setDbError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    db.open().then(() => {
+      if (alive) { setDbError(''); setReady(true); }
+    }).catch((error) => {
+      console.error('Local database failed to open', error);
+      if (alive) setDbError(error instanceof Error ? error.message : '未知错误');
+    });
+    return () => { alive = false; };
+  }, [attempt]);
+
+  if (dbError) return <LoadingScreen themeId="quantum-001" error={dbError} onRetry={() => { db.close(); setDbError(''); setAttempt((value) => value + 1); }} />;
+  if (!ready) return <LoadingScreen themeId="quantum-001" />;
+  return children;
+}
+
+function AppFrame() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return <div className="app-frame">
+    <header className="app-header">
+      <button className="wordmark" onClick={() => navigate('/')} aria-label="回到世界大厅">K(−t)</button>
+      <div className="header-meta"><span>PRIVATE WORLDS</span><button className="icon-button" onClick={() => navigate('/settings')} aria-label="设置">设置</button></div>
+    </header>
+    <Routes>
+      <Route path="/" element={<WorldHall />} />
+      <Route path="/world/new" element={<CreateWorld onCancel={() => navigate('/')} />} />
+      <Route path="/settings" element={<SettingsPage />} />
+      <Route path="*" element={<WorldHall />} />
+    </Routes>
+    {location.pathname !== '/world/new' && <nav className="floating-nav" aria-label="主导航">
+      <button className={location.pathname === '/' ? 'active' : ''} onClick={() => navigate('/')}>世界</button>
+      <button className={location.pathname === '/settings' ? 'active' : ''} onClick={() => navigate('/settings')}>设置</button>
+    </nav>}
+  </div>;
+}
+
+export function App() {
+  return <BrowserRouter><LoadingGate><AppFrame /></LoadingGate></BrowserRouter>;
+}

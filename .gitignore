@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.local
+.npm-cache/
+*.tsbuildinfo
+.DS_Store
