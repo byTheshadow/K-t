@@ -44,8 +44,10 @@ function LoadingGate({ children }: { children: React.ReactNode }) {
 function AppFrame() {
   const navigate = useNavigate();
   const location = useLocation();
-  const showUtilityHeader = location.pathname !== '/' && location.pathname !== '/settings';
-  return <div className="app-frame">
+  // 世界创建页有自己完整的上缘构图（品牌、时钟、步骤轨道），不再叠加通用页头。
+  const isWorldCreation = location.pathname === '/world/new';
+  const showUtilityHeader = !['/', '/settings', '/world/new'].includes(location.pathname);
+  return <div className={'app-frame' + (isWorldCreation ? ' is-immersive' : '')}>
     {showUtilityHeader && <header className="app-header">
       <button className="wordmark" onClick={() => navigate('/')} aria-label="回到世界大厅">K(−t)</button>
       <div className="header-meta"><span>PRIVATE WORLDS</span><button className="icon-button" onClick={() => navigate('/settings')} aria-label="设置">设置</button></div>

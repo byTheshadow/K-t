@@ -1,4 +1,5 @@
 .app-frame{min-height:100svh;position:relative;overflow:hidden;padding:env(safe-area-inset-top) 0 calc(32px + env(safe-area-inset-bottom));}
+.app-frame.is-immersive{overflow:visible;padding:0}
 .app-header{height:86px;padding:20px var(--page-pad);display:flex;align-items:flex-start;justify-content:space-between;position:relative;z-index:3}
 .wordmark{border:0;background:none;font:700 16px var(--font-display);letter-spacing:.06em;cursor:pointer}.wordmark i{display:block;margin-top:6px;font:italic 11px var(--font-accent);letter-spacing:.2em;color:var(--ink-muted)}
 .header-meta{display:flex;align-items:center;gap:24px;font:10px var(--font-mono);letter-spacing:.15em;color:var(--ink-muted)}
