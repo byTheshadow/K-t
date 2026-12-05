@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useLocation, BrowserRouter, Routes, Route } from 'react-router-dom';
 import { db } from '../data/db';
+import { readTheme } from '../data/settingsRepository';
+import { applyTheme } from '../services/theme/theme';
 import { WorldHall } from '../features/worlds/WorldHall';
 import { CreateWorld } from '../features/worlds/CreateWorld';
 import { SettingsPage } from '../features/settings/SettingsPage';
@@ -57,6 +59,11 @@ function AppFrame() {
   </div>;
 }
 
+function ThemeSync() {
+  useEffect(() => { void readTheme().then(applyTheme); }, []);
+  return null;
+}
+
 export function App() {
-  return <BrowserRouter basename={import.meta.env.BASE_URL}><LoadingGate><AppFrame /></LoadingGate></BrowserRouter>;
+  return <BrowserRouter basename={import.meta.env.BASE_URL}><LoadingGate><ThemeSync /><AppFrame /></LoadingGate></BrowserRouter>;
 }

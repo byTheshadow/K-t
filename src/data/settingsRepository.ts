@@ -1,4 +1,5 @@
 import { db, type LocalSetting } from './db';
+import { defaultTheme, type AppTheme } from '../services/theme/theme';
 
 export type AiEndpointSetting = {
   provider: string;
@@ -32,4 +33,12 @@ export async function readAiEndpoint(key: string): Promise<AiEndpointSetting> {
 
 export async function writeAiEndpoint(key: string, value: AiEndpointSetting): Promise<void> {
   await writeSetting(key, value);
+}
+
+export async function readTheme(): Promise<AppTheme> {
+  return readSetting<AppTheme>('appearance.theme', defaultTheme);
+}
+
+export async function writeTheme(value: AppTheme): Promise<void> {
+  await writeSetting('appearance.theme', value);
 }
