@@ -200,7 +200,7 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         ? '与现实同步，流速 ×1'
         : calendar.mode === 'free'
           ? '只在你进入时计时，离开即暂停'
-          : `现实今天 = ${calendar.era} ${calendar.year} 年 ${calendar.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
+          : `现实今天 = ${calendar.era} ${calendar.year} 年 ${calendar.anchor.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
     ],
     ai: false,
     runs: true,
