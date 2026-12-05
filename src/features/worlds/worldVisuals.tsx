@@ -26,8 +26,7 @@ export type MapModel = {
   phase: SectionKey;
   background: boolean;
   places: string[];
-  rules: string[];
-  hooks: string[];
+  guides: string[];
   characters: { id: string; name: string }[];
   edges: [string, string][];
   self: boolean;
@@ -38,7 +37,7 @@ export type MapModel = {
 /** 每一步点亮世界图的一部分，其余部分压暗。 */
 const FOCUS: Record<SectionKey, string[] | null> = {
   entry: null,
-  world: ['horizon', 'plane', 'rule', 'hook'],
+  world: ['horizon', 'plane', 'rule'],
   time: ['time'],
   cast: ['point', 'line'],
   seeds: ['point', 'line'],
@@ -161,40 +160,27 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
         </g>
 
         <g className={layerClass('rule', focus)}>
-          {Array.from({ length: Math.max(3, Math.min(5, model.rules.filter((rule) => rule.trim()).length || 3)) }, (_, index) => {
-            const y0 = 112 + hashUnit(`ru${index}`) * 280;
-            const angle = (hashUnit(`rua${index}`) - 0.5) * 0.6;
-            const y1 = y0 + 420 * Math.tan(angle);
-            const ghost = model.rules.filter((rule) => rule.trim()).length === 0;
-            return (
-              <line
-                key={`rule${index}`}
-                className={'wm-item' + (ghost ? ' wm-ghost' : ' wm-draw')}
-                style={{ '--i': index } as CSSProperties}
-                x1="-10"
-                y1={y0}
-                x2="410"
-                y2={y1}
-                pathLength={1}
-              />
-            );
-          })}
-        </g>
-
-        <g className={layerClass('hook', focus)}>
-          {Array.from({ length: Math.max(2, model.hooks.length) }, (_, index) => {
-            const y = 300 + index * 42;
-            const ghost = model.hooks.length === 0;
-            return (
-              <path
-                key={`hook${index}`}
-                className={'wm-item' + (ghost ? ' wm-ghost' : ' wm-draw')}
-                style={{ '--i': index } as CSSProperties}
-                d={`M250 ${y}C320 ${y - 28} 380 ${y + 26} 428 ${y - 12}`}
-                pathLength={1}
-              />
-            );
-          })}
+          {Array.from(
+            { length: Math.max(3, Math.min(5, model.guides.filter((guide) => guide.trim()).length || 3)) },
+            (_, index) => {
+              const y0 = 112 + hashUnit(`ru${index}`) * 280;
+              const angle = (hashUnit(`rua${index}`) - 0.5) * 0.6;
+              const y1 = y0 + 420 * Math.tan(angle);
+              const ghost = model.guides.filter((guide) => guide.trim()).length === 0;
+              return (
+                <line
+                  key={`rule${index}`}
+                  className={'wm-item' + (ghost ? ' wm-ghost' : ' wm-draw')}
+                  style={{ '--i': index } as CSSProperties}
+                  x1="-10"
+                  y1={y0}
+                  x2="410"
+                  y2={y1}
+                  pathLength={1}
+                />
+              );
+            },
+          )}
         </g>
 
         <g className={layerClass('time', focus)}>

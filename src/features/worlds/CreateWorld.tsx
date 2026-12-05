@@ -5,13 +5,16 @@ import {
   SECTION_META,
   briefFor,
   type CharacterDraft,
+  type FieldKey,
   type SectionKey,
 } from './worldCreationContent';
+import { deriveCandidates } from './worldDerive';
 import { worldNow, yearLength } from './worldCalendar';
 import type { Draft, Patch, ResultTab } from './worldDraft';
 import { buildResult, createDraft, filledCount, stepKeys } from './worldDraft';
 import { WorldMapPanel, type MapModel } from './worldVisuals';
-import { SelfSection, TimeSection, WorldSection } from './worldSections';
+import { WorldSection } from './worldSection';
+import { SelfSection, TimeSection } from './worldTimeSelf';
 import { CastSection, SeedsSection } from './characterSections';
 import { ResultSection } from './resultSection';
 import { DirectionPlot, WorldForgeAmbience } from './createWorldAtmosphere';
@@ -79,7 +82,6 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   const [draft, setDraft] = useState<Draft>(createDraft);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('草案尚未确认，不会保存为正式世界。');
-  const [seedText, setSeedText] = useState('两个彼此不愿承认已经认识很久的人，在海边城市寻找一张旧海图。');
   const [now, setNow] = useState(() => new Date());
 
   const reducedMotion = usePrefersReducedMotion();
@@ -157,8 +159,7 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
       phase: section,
       background: draft.text.bg.trim().length > 0,
       places: draft.lists.place.map((item) => item.text),
-      rules: draft.lists.rules.map((item) => item.text),
-      hooks: draft.lists.hooks.map((item) => item.text),
+      guides: draft.lists.guide.map((item) => item.text),
       characters,
       edges,
       self: draft.identity.mode !== 'later',
@@ -196,6 +197,35 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section]);
 
+  /* 角色先时，进入世界步骤就按种子自动提出候选 */
+  useEffect(() => {
+    if (section !== 'world') return;
+    if (draft.mode !== 'characters-to-world') return;
+    if (draft.autoProposedWorld) return;
+    setDraft((current) => {
+      const proposals = { ...current.proposals };
+      if (!current.text.bg.trim()) proposals.bg = 0;
+      if (!current.text.era.trim()) proposals.era = 0;
+      if (current.lists.guide.length === 0) proposals.guide = 0;
+      if (current.lists.place.length === 0) proposals.place = 0;
+      return { ...current, autoProposedWorld: true, proposals };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, draft.mode, draft.autoProposedWorld]);
+
+  /* 候选角色按当前草案推出，草案变了就重新推 */
+  useEffect(() => {
+    if (section !== 'cast') return;
+    if (draft.candidates.length > 0) return;
+    const derived = deriveCandidates(draft);
+    setDraft((current) => ({
+      ...current,
+      candidates: derived,
+      selected: derived.slice(0, 3).map((item) => item.id),
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, draft]);
+
   /* ── 导航 ── */
 
   const totalSteps = flow.length;
@@ -206,8 +236,18 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   }
 
   function changeMode(mode: WorldGenerationMode) {
-    patch((current) => ({ ...current, mode, step: -1, reach: 0 }));
-    setNotice('生成方向已切换，后续步骤会随之调整。');
+    patch((current) => ({
+      ...current,
+      mode,
+      step: -1,
+      reach: 0,
+      candidates: [],
+      selected: [],
+      proposals: {},
+      autoProposedWorld: false,
+      result: null,
+    }));
+    setNotice('生成方向已切换，后续步骤与生成内容都会随之调整。');
   }
 
   const canLeaveCast = draft.mode !== 'world-to-characters' || draft.selected.length > 0;
@@ -405,18 +445,25 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
         </div>
 
         <div className="wf-seed wf-rise" style={rise(2)}>
-          <label htmlFor="wf-seed-input">世界种子 / 角色种子</label>
-          <small>可以只写一点，未知内容交给 AI 提出候选。</small>
+          <div className="wf-seed-head">
+            <label htmlFor="wf-seed-input">一句话起点</label>
+            <span className="wf-tag wf-tag-opt">选填</span>
+          </div>
+          <small>
+            这是生成时的第一条线索：AI 会把它和你选的
+            {draft.mode === 'world-to-characters' ? '「世界生成角色」' : '「角色生成世界」'}
+            一起作为输入。留空也能继续，那样 AI 只按方向决定第一步，不替你编具体设定。
+          </small>
           <textarea
             id="wf-seed-input"
             rows={4}
-            value={seedText}
-            onChange={(event) => setSeedText(event.target.value)}
-            placeholder="例如：雨季的渡口，人们把说不出口的话折成纸鹤，寄往对岸。"
+            value={draft.seed}
+            onChange={(event) => patch((current) => ({ ...current, seed: event.target.value }))}
+            placeholder="一句话就够：一个地方，加上一件和现实不一样的事。"
           />
           <div className="wf-seed-actions">
             <button type="button" className="wf-ai" onClick={advance} disabled={busy}>
-              AI 根据当前种子生成草案
+              {draft.seed.trim() ? '用这句话开始生成草案' : '不用种子，直接开始'}
             </button>
             <small>确认前不会保存正式世界。</small>
           </div>

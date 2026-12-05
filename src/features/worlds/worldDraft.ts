@@ -1,20 +1,15 @@
 import type { DraftSource, WorldGenerationMode } from './worldGeneration';
 import {
-  CHARACTER_POOL,
-  DEFAULT_MONTHS,
-  DEFAULT_SPECIAL_DAYS,
-  DEFAULT_WEEK,
-  FIELD_DEFS,
-  GREGORIAN_MONTHS,
-  GREGORIAN_WEEK,
+  CHARACTER_DRAFT_PLACEHOLDER,
   type CharacterDraft,
   type FieldKey,
   type IdentityMode,
+  type ListKey,
   type SectionKey,
+  type TextKey,
 } from './worldCreationContent';
+import { DEFAULT_MONTHS, DEFAULT_SPECIAL_DAYS, DEFAULT_WEEK, FIELD_DEFS } from './worldCreationContent';
 import type { CalendarDraft } from './worldCalendar';
-
-export type ListFieldKey = 'place' | 'rules' | 'hooks';
 
 export type IdentityDraft = { mode: IdentityMode; name: string; note: string; knows: string[] };
 
@@ -48,14 +43,18 @@ export type ResultDraft = {
   conflicts: ResultConflict[];
 };
 
+export type ListItem = { id: string; text: string; ai: boolean };
+
 export type Draft = {
   mode: WorldGenerationMode;
   step: number;
   reach: number;
-  text: Record<'bg' | 'era' | 'mood', string>;
-  lists: Record<ListFieldKey, { id: string; text: string; ai: boolean }[]>;
+  seed: string;
+  text: Record<TextKey, string>;
+  lists: Record<ListKey, ListItem[]>;
   source: Record<FieldKey, DraftSource>;
   proposals: Partial<Record<FieldKey, number>>;
+  autoProposedWorld: boolean;
   calendar: CalendarDraft;
   candidates: CharacterDraft[];
   selected: string[];
@@ -72,39 +71,22 @@ export type Patch = (updater: (draft: Draft) => Draft) => void;
 
 export const DEFAULT_WORLD_NAME = '纸鹤渡';
 
-function emptyCharacter(id: string, name: string): CharacterDraft {
-  return { id, name, role: '', look: '', traits: [], voice: '', line: '', goal: '', relations: [] };
-}
-
 export function createDraft(): Draft {
   return {
     mode: 'characters-to-world',
     step: -1,
     reach: 0,
-    text: {
-      bg: '',
-      era: '',
-      mood: '',
-    },
-    lists: {
-      place: [],
-      rules: [],
-      hooks: [],
-    },
-    source: {
-      bg: 'user',
-      era: 'user',
-      place: 'user',
-      mood: 'user',
-      rules: 'user',
-      hooks: 'user',
-    },
+    seed: '',
+    text: { bg: '', era: '' },
+    lists: { guide: [], place: [] },
+    source: { bg: 'user', guide: 'user', era: 'user', place: 'user' },
     proposals: {},
+    autoProposedWorld: false,
     calendar: {
       mode: 'custom',
       era: '雨历',
       year: 47,
-      origin: '从第一只纸鹤飞过江算起',
+      origin: '',
       months: DEFAULT_MONTHS.map((month) => ({ ...month })),
       week: [...DEFAULT_WEEK],
       specialDays: DEFAULT_SPECIAL_DAYS.map((day) => ({ ...day })),
@@ -113,42 +95,34 @@ export function createDraft(): Draft {
       pause: false,
       anchor: { month: 1, day: 9 },
     },
-    candidates: CHARACTER_POOL.map((character) => ({ ...character, traits: [...character.traits], relations: [] })),
-    selected: ['c1', 'c2', 'c3'],
-    seeds: [emptyCharacter('s1', '沈砚'), emptyCharacter('s2', '')],
+    candidates: [],
+    selected: [],
+    seeds: [{ ...CHARACTER_DRAFT_PLACEHOLDER, id: 'seed-1', name: '' }],
     seedIndex: 0,
     identity: { mode: 'later', name: '', note: '', knows: [] },
-    preferences: ['克制的情感'],
-    taboo: ['血腥描写'],
+    preferences: [],
+    taboo: [],
     worldName: DEFAULT_WORLD_NAME,
     result: null,
   };
 }
 
-export const GREG_MONTHS = GREGORIAN_MONTHS;
-export const GREG_WEEK = GREGORIAN_WEEK;
-export const TEXT_FIELD_KEYS: FieldKey[] = ['bg', 'era', 'mood'];
-export const LIST_FIELD_KEYS: ListFieldKey[] = ['place', 'rules', 'hooks'];
-
 export function fieldLabel(key: FieldKey): string {
   return FIELD_DEFS.find((field) => field.key === key)?.name ?? key;
 }
 
-/** 这个世界现在填了多少项（用于「已填 n / 6」）。 */
+/** 这个世界填了几项（共四项）。 */
 export function filledCount(draft: Draft): number {
   let count = 0;
   if (draft.text.bg.trim()) count += 1;
   if (draft.text.era.trim()) count += 1;
-  if (draft.text.mood.trim()) count += 1;
+  if (draft.lists.guide.length) count += 1;
   if (draft.lists.place.length) count += 1;
-  if (draft.lists.rules.length) count += 1;
-  if (draft.lists.hooks.length) count += 1;
   return count;
 }
 
-function hasPlan(draft: Draft): boolean {
-  const rules = draft.lists.rules.map((rule) => rule.text).join('|');
-  return /雨季结束/.test(rules);
+function listText(draft: Draft, key: ListKey): string[] {
+  return draft.lists[key].map((item) => item.text);
 }
 
 /** 生成预览：把草案拆成可逐项确认的条目，并找出彼此冲突的设定。 */
@@ -161,48 +135,40 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
   let index = 0;
   const nextId = () => `i${(index += 1)}`;
 
-  const textFields: [FieldKey, string][] = [
-    ['bg', draft.text.bg],
-    ['era', draft.text.era],
-    ['mood', draft.text.mood],
-  ];
-  for (const [key, value] of textFields) {
-    const definition = FIELD_DEFS.find((field) => field.key === key)!;
-    const filled = value.trim().length > 0;
-    world.push({
-      id: nextId(),
-      label: definition.name,
-      value: filled ? [value] : [definition.examples[0]],
-      ai: !filled || draft.source[key] === 'system',
-      runs: !!definition.runs,
-      accepted: filled && draft.source[key] !== 'system',
-      note: !filled ? 'AI 依据现有设定补全，需要你确认' : draft.source[key] === 'system' ? '来自 AI 提议' : '',
-    });
-  }
-
-  for (const key of LIST_FIELD_KEYS) {
-    const definition = FIELD_DEFS.find((field) => field.key === key)!;
-    const list = draft.lists[key];
-    world.push({
-      id: nextId(),
-      label: definition.name,
-      value: list.length > 0 ? list.map((item) => item.text) : [definition.examples[0]],
-      ai: list.length === 0 || list.some((item) => item.ai),
-      runs: !!definition.runs,
-      accepted: list.length > 0 && list.every((item) => !item.ai),
-      note: list.length === 0 ? 'AI 依据现有设定补全，需要你确认' : '',
-    });
+  for (const definition of FIELD_DEFS) {
+    const key = definition.key;
+    if (definition.kind === 'list') {
+      const list = draft.lists[key as ListKey];
+      world.push({
+        id: nextId(),
+        label: definition.name,
+        value: list.length > 0 ? list.map((item) => item.text) : [definition.examples[0]],
+        ai: list.length === 0 || list.some((item) => item.ai),
+        runs: true,
+        accepted: list.length > 0 && list.every((item) => !item.ai),
+        note: list.length === 0 ? 'AI 依据现有设定补全，需要你确认' : '',
+      });
+    } else {
+      const value = draft.text[key as TextKey];
+      const filled = value.trim().length > 0;
+      world.push({
+        id: nextId(),
+        label: definition.name,
+        value: [filled ? value : definition.examples[0]],
+        ai: !filled || draft.source[key] === 'system',
+        runs: definition.required === true,
+        accepted: filled && draft.source[key] !== 'system',
+        note: !filled ? 'AI 依据现有设定补全，需要你确认' : draft.source[key] === 'system' ? '来自 AI 提议' : '',
+      });
+    }
   }
 
   const sync = calendar.mode === 'sync';
+  const yearDays = calendar.months.reduce((total, month) => total + month.days, 0);
   time.push({
     id: nextId(),
     label: '纪年与月份',
-    value: [
-      sync
-        ? '沿用现实日历'
-        : `${calendar.era}，一年 ${calendar.months.length} 个月共 ${calendar.months.reduce((total, month) => total + month.days, 0)} 天`,
-    ],
+    value: [sync ? '沿用现实日历' : `${calendar.era}，一年 ${calendar.months.length} 个月共 ${yearDays} 天`],
     ai: false,
     runs: true,
     accepted: true,
@@ -234,7 +200,7 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         ? '与现实同步，流速 ×1'
         : calendar.mode === 'free'
           ? '只在你进入时计时，离开即暂停'
-          : `现实今天 = ${calendar.era} ${calendar.year} 年 ${calendar.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}`,
+          : `现实今天 = ${calendar.era} ${calendar.year} 年 ${calendar.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
     ],
     ai: false,
     runs: true,
@@ -249,16 +215,16 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         id: nextId(),
         label: character.name,
         value: [
-          character.role || '身份未定',
-          `外观：${character.look || '—'}`,
-          `性格：${character.traits.join('、') || '—'}`,
-          `表达方式：${character.voice || '—'}${character.line ? ` ${character.line}` : ''}`,
-          `目标：${character.goal || '—'}`,
+          character.role || '身份待补全',
+          `外观：${character.look || '待补全'}`,
+          `性格：${character.traits.join('、') || '待补全'}`,
+          `表达方式：${character.voice || '待补全'}${character.line ? ` ${character.line}` : ''}`,
+          `目标：${character.goal || '待补全'}`,
         ],
         ai: true,
         runs: false,
         accepted: true,
-        note: 'AI 提议，你已选入',
+        note: '按你写下的世界推出，仍需 AI 补全细节',
       });
     }
   } else {
@@ -268,10 +234,10 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         label: seed.name,
         value: [
           seed.role || '身份未定',
-          `外观：${seed.look || '—'}`,
-          `性格：${seed.traits.join('、') || '—'}`,
-          `表达方式：${seed.voice || '—'}${seed.line ? ` ${seed.line}` : ''}`,
-          `目标：${seed.goal || '—'}`,
+          `外观：${seed.look || '待补全'}`,
+          `性格：${seed.traits.join('、') || '待补全'}`,
+          `表达方式：${seed.voice || '待补全'}${seed.line ? ` ${seed.line}` : ''}`,
+          `目标：${seed.goal || '待补全'}`,
         ],
         ai: false,
         runs: false,
@@ -298,6 +264,25 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
     }
   }
 
+  if (draft.mode === 'world-to-characters') {
+    for (const character of draft.candidates) {
+      if (!draft.selected.includes(character.id)) continue;
+      for (const relation of character.relations) {
+        if (!draft.selected.includes(relation.to)) continue;
+        const target = draft.candidates.find((item) => item.id === relation.to);
+        if (!target) continue;
+        rel.push({
+          id: nextId(),
+          label: `${character.name} — ${target.name}`,
+          value: [relation.label || '有关'],
+          ai: false,
+          runs: true,
+          accepted: false,
+        });
+      }
+    }
+  }
+
   self.push({
     id: nextId(),
     label: '你的身份',
@@ -315,12 +300,21 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
   });
 
   const conflicts: ResultConflict[] = [];
-  if (hasPlan(draft)) {
+  if (draft.text.bg.trim().length === 0) {
+    conflicts.push({
+      id: 'cf0',
+      title: '还没有世界背景',
+      body: '背景是必填项：没有它，地点、时代和角色都没有可以依附的地面。可以先用 AI 的提议。',
+      options: ['采用 AI 提议的背景', '回去自己写一句'],
+      pick: -1,
+    });
+  }
+  if (draft.lists.place.length === 0) {
     conflicts.push({
       id: 'cf1',
-      title: '规则与纪年',
-      body: '你写了一条「雨季结束」相关的规则，但日历里还没有哪一天被标成雨季结束。角色提到这一天时，时间线会对不上。',
-      options: ['新增一个「雨季结束」的特殊日', '雨季何时结束，由剧情决定'],
+      title: '还没有任何地点',
+      body: '正文里一旦需要场景，AI 就只能现场编一个。建议至少给一个公共场所和一个私密角落。',
+      options: ['采用 AI 提议的地点', '让 AI 在故事里按需生成'],
       pick: -1,
     });
   }
@@ -328,9 +322,7 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
     conflicts.push({
       id: 'cf2',
       title: '流速与日常节奏',
-      body: `流速 ×${calendar.speed} 时，现实大约 ${Math.round(
-        calendar.months.reduce((total, month) => total + month.days, 0) / calendar.speed,
-      )} 天就过完世界的一年；你离开一周，世界已经过去 ${7 * calendar.speed} 天。`,
+      body: `流速 ×${calendar.speed} 时，现实大约 ${Math.round(yearDays / calendar.speed)} 天就过完世界的一年；你离开一周，世界已经过去 ${7 * calendar.speed} 天。`,
       options: [`保留 ×${calendar.speed}`, '改为 ×1，和现实一样快', `保留 ×${calendar.speed}，但你离开时世界暂停`],
       pick: -1,
     });
@@ -352,3 +344,5 @@ export function stepKeys(mode: WorldGenerationMode): SectionKey[] {
     ? ['world', 'time', 'cast', 'self', 'result']
     : ['seeds', 'world', 'time', 'self', 'result'];
 }
+
+export { listText };

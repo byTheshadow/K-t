@@ -878,3 +878,28 @@ input[type=range]::-moz-range-thumb{width:14px;height:14px;background:var(--acce
 
 .wf-micro .is-accent{color:var(--accent);font-weight:600}
 
+
+/* ═══════════════════════════════════════════════════════════
+   24. 起点卡片留白与种子说明
+   ═══════════════════════════════════════════════════════════ */
+
+.wf-dir{padding-bottom:26px}
+.wf-dir-head{padding:12px 46px 12px 22px}
+.wf-dir-plot{margin:16px 22px 0}
+.wf-dir-seq{margin:12px 22px 0;padding:10px 0}
+.wf-dir h2{margin:18px 22px 0}
+.wf-dir-copy{margin:10px 22px 0}
+.wf-dir-io{margin:auto 22px 0;padding-top:24px}
+.wf-dir-pick{right:18px;top:12px}
+
+.wf-seed-head{display:flex;align-items:center;gap:10px}
+.wf-seed-head label{font:600 15px/1.4 var(--wf-sans);letter-spacing:.04em}
+
+@media (max-width:640px){
+  .wf-dirs{grid-template-columns:1fr;gap:16px;border-top:0;border-left:0}
+  .wf-dir{border-top:1px solid var(--ink);border-left:1px solid var(--ink)}
+}
+
+.wf-speed-input{width:112px;border:0;border-bottom:1px solid var(--ink);background:transparent;color:inherit;font:inherit;outline:none;letter-spacing:inherit}
+.wf-speed-input:focus{border-bottom-color:var(--accent)}
+

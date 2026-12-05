@@ -318,7 +318,8 @@ export function CastSection({ draft, patch }: { draft: Draft; patch: Patch }) {
   return (
     <>
       <p className="wf-lead wf-rise" style={rise(0)}>
-        AI 读完你的世界，提出了这几位候选。选入你想要的，也可以编辑、单独换掉某一位，或者自己添加。
+        这几位候选是按你写下的<strong>背景、特殊指导和地点</strong>推出来的草稿：身份取自你填的地点，目标取自你的设定。
+        选入你想要的，也可以编辑、换掉某一位，或者自己添加。
       </p>
 
       <div className="wf-cbar wf-rise" style={rise(1)}>

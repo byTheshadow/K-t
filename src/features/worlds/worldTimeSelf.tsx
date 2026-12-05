@@ -1,13 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
-import {
-  FIELD_DEFS,
-  IDENTITY_OPTIONS,
-  PROPOSALS,
-  SPEEDS,
-  type FieldKey,
-  type IdentityMode,
-} from './worldCreationContent';
+import { IDENTITY_OPTIONS, SPEEDS, type IdentityMode } from './worldCreationContent';
 import type { CalendarDraft, WorldClock } from './worldCalendar';
 import {
   formatRealDate,
@@ -19,289 +12,9 @@ import {
   weekdayName,
   yearLength,
 } from './worldCalendar';
-import type { Draft, ListFieldKey, Patch } from './worldDraft';
-import { LIST_FIELD_KEYS } from './worldDraft';
+import type { Draft, Patch } from './worldDraft';
 
 const rise = (order: number) => ({ '--i': order } as CSSProperties);
-
-type SectionProps = { draft: Draft; patch: Patch; busy: boolean; onRegenerate: (key: FieldKey) => void };
-
-/* ───────── 世界设定 ───────── */
-
-const SOURCE_TEXT: Record<string, string> = { user: '用户输入', system: 'AI 补全', edited: '用户修改' };
-
-function fieldStatus(draft: Draft, key: FieldKey): { className: string; text: string } {
-  const isList = LIST_FIELD_KEYS.includes(key as ListFieldKey);
-  const filled = isList
-    ? draft.lists[key as ListFieldKey].length > 0
-    : draft.text[key as 'bg' | 'era' | 'mood'].trim().length > 0;
-  const required = key === 'bg';
-  if (!filled) return required ? { className: 'st is-required', text: '必填' } : { className: 'st', text: '可空' };
-  return draft.source[key] === 'system' ? { className: 'st is-ai', text: 'AI' } : { className: 'st is-filled', text: '已填' };
-}
-
-export function WorldSection({ draft, patch, busy, onRegenerate }: SectionProps) {
-  const [active, setActive] = useState<FieldKey>('bg');
-  const [listInput, setListInput] = useState('');
-  const definition = FIELD_DEFS.find((field) => field.key === active)!;
-  const isList = LIST_FIELD_KEYS.includes(active as ListFieldKey);
-  const proposalVariant = draft.proposals[active] ?? 0;
-  const proposalPool = PROPOSALS[active];
-  const proposal = proposalPool[proposalVariant % proposalPool.length];
-  const showingProposal = draft.proposals[active] !== undefined;
-  const currentValue = isList ? draft.lists[active as ListFieldKey] : draft.text[active as 'bg' | 'era' | 'mood'];
-
-  function setText(value: string) {
-    const key = active as 'bg' | 'era' | 'mood';
-    patch((current) => ({ ...current, text: { ...current.text, [key]: value }, source: { ...current.source, [key]: 'edited' } }));
-  }
-
-  function addListItem() {
-    const value = listInput.trim();
-    if (!value) return;
-    const key = active as ListFieldKey;
-    patch((current) => ({
-      ...current,
-      lists: { ...current.lists, [key]: [...current.lists[key], { id: `${key}-${Date.now()}`, text: value, ai: false }] },
-      source: { ...current.source, [key]: 'edited' },
-    }));
-    setListInput('');
-  }
-
-  function removeListItem(id: string) {
-    const key = active as ListFieldKey;
-    patch((current) => ({ ...current, lists: { ...current.lists, [key]: current.lists[key].filter((item) => item.id !== id) } }));
-  }
-
-  function adoptProposal() {
-    if (isList) {
-      const key = active as ListFieldKey;
-      const values = proposal as string[];
-      patch((current) => ({
-        ...current,
-        lists: {
-          ...current.lists,
-          [key]: values.map((text, index) => ({ id: `${key}-p${index}-${Date.now()}`, text, ai: true })),
-        },
-        source: { ...current.source, [key]: 'system' },
-        proposals: { ...current.proposals, [active]: undefined },
-      }));
-    } else {
-      const value = proposal as string;
-      patch((current) => ({
-        ...current,
-        text: { ...current.text, [active]: value },
-        source: { ...current.source, [active]: 'system' },
-        proposals: { ...current.proposals, [active]: undefined },
-      }));
-    }
-  }
-
-  function cycleProposal() {
-    patch((current) => ({ ...current, proposals: { ...current.proposals, [active]: (current.proposals[active] ?? 0) + 1 } }));
-  }
-
-  function dropProposal() {
-    patch((current) => ({ ...current, proposals: { ...current.proposals, [active]: undefined } }));
-  }
-
-  return (
-    <>
-      <p className="wf-lead wf-rise" style={rise(0)}>
-        世界设定是后续 AI 生成时使用的<strong>共享世界背景</strong>。角色私有的记忆、世界书和知识库不会自动写入这里。
-      </p>
-
-      <div className="wf-wgrid wf-rise" style={rise(1)}>
-        <nav className="wf-fnav" role="tablist" aria-label="设定项">
-          {FIELD_DEFS.map((field, index) => {
-            const status = fieldStatus(draft, field.key);
-            return (
-              <button
-                key={field.key}
-                type="button"
-                role="tab"
-                id={`wf-field-tab-${index}`}
-                aria-selected={field.key === active}
-                aria-controls="wf-field-panel"
-                className={field.key === active ? 'is-active' : ''}
-                onClick={() => {
-                  setActive(field.key);
-                  setListInput('');
-                }}
-              >
-                <span className="fi">{pad2(index + 1)}</span>
-                <span className="fn">{field.name}</span>
-                <span className={status.className}>{status.text}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className={'wf-ed' + (busy ? ' is-generating' : '')} role="tabpanel" id="wf-field-panel">
-          <span className="wf-scanwrap" aria-hidden="true" />
-          <div className="wf-ed-head">
-            <span className="wf-ed-no">
-              <span>
-                {pad2(FIELD_DEFS.indexOf(definition) + 1)} / {pad2(FIELD_DEFS.length)}
-              </span>
-              {definition.name}
-              <i>{definition.latin}</i>
-            </span>
-            <span className="wf-ed-tags">
-              {definition.required ? <span className="wf-tag wf-tag-req">必填</span> : <span className="wf-tag wf-tag-opt">可留空</span>}
-              {definition.runs ? <span className="wf-tag wf-tag-run">影响世界运行</span> : null}
-              <span className={'wf-source is-' + draft.source[active]}>{SOURCE_TEXT[draft.source[active]]}</span>
-            </span>
-          </div>
-
-          <h2 className="wf-q">{definition.question}</h2>
-          <p className="wf-use">
-            <b>AI 会用它</b>
-            {definition.use}
-          </p>
-
-          {isList ? (
-            <>
-              <div className="wf-items">
-                {(currentValue as { id: string; text: string; ai: boolean }[]).length > 0 ? (
-                  (currentValue as { id: string; text: string; ai: boolean }[]).map((item) => (
-                    <div className="wf-item" key={item.id}>
-                      <p>
-                        {item.text}
-                        {item.ai ? <span className="wf-tag wf-tag-ai">AI</span> : null}
-                      </p>
-                      <button type="button" className="wf-item-x" onClick={() => removeListItem(item.id)} aria-label="删除">
-                        ×
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="wf-items-empty">还没有内容。在下面写一条，或点一个示例。</p>
-                )}
-              </div>
-              <div className="wf-addrow">
-                <label className="wf-visually-hidden" htmlFor="wf-list-input">
-                  {definition.placeholder}
-                </label>
-                <input
-                  id="wf-list-input"
-                  className="wf-input"
-                  value={listInput}
-                  placeholder={definition.placeholder}
-                  onChange={(event) => setListInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      addListItem();
-                    }
-                  }}
-                />
-                <button type="button" className="wf-btn wf-btn-line" onClick={addListItem}>
-                  添加
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <label className="wf-visually-hidden" htmlFor="wf-field-input">
-                {definition.name}
-              </label>
-              <textarea
-                id="wf-field-input"
-                className={'wf-big' + (definition.required ? ' is-required' : '')}
-                rows={4}
-                value={currentValue as string}
-                placeholder={definition.placeholder}
-                onChange={(event) => setText(event.target.value)}
-              />
-            </>
-          )}
-
-          <div className="wf-egs">
-            <span>没有头绪？点一个{isList ? '直接加入' : '填进去再改'}：</span>
-            {definition.examples.map((example) => (
-              <button
-                key={example}
-                type="button"
-                className="wf-chip wf-chip-eg"
-                onClick={() => {
-                  if (isList) {
-                    const key = active as ListFieldKey;
-                    patch((current) => ({
-                      ...current,
-                      lists: {
-                        ...current.lists,
-                        [key]: [...current.lists[key], { id: `${key}-${Date.now()}`, text: example, ai: false }],
-                      },
-                      source: { ...current.source, [key]: 'edited' },
-                    }));
-                  } else {
-                    setText(example);
-                  }
-                }}
-              >
-                {example}
-              </button>
-            ))}
-          </div>
-
-          <ul className="wf-ftips">
-            {definition.tips.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-
-          <div className="wf-field-act">
-            <button
-              type="button"
-              className={'wf-ai' + (busy ? ' is-busy' : '')}
-              onClick={() => onRegenerate(active)}
-              disabled={busy}
-            >
-              {busy ? '正在生成…' : showingProposal ? '再换一个提议' : '或者，请 AI 根据已有设定提议'}
-            </button>
-          </div>
-
-          {showingProposal ? (
-            <div className="wf-prop">
-              <div className="wf-prop-label">
-                <span>AI 提议</span>
-                <span>{definition.name}</span>
-                <span>
-                  {(proposalVariant % proposalPool.length) + 1} / {proposalPool.length}
-                </span>
-              </div>
-              <div className="wf-prop-body">
-                {isList ? (
-                  <ul>
-                    {(proposal as string[]).map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>{proposal as string}</p>
-                )}
-              </div>
-              <p className="wf-prop-why">采用后才会写入世界，之后仍然可以改写。</p>
-              <div className="wf-prop-actions">
-                <button type="button" className="wf-btn wf-btn-line" onClick={adoptProposal}>
-                  {isList ? '全部加入' : '采用'}
-                </button>
-                <button type="button" className="wf-btn wf-btn-line" onClick={cycleProposal}>
-                  换一个
-                </button>
-                <button type="button" className="wf-btn wf-btn-line" onClick={dropProposal}>
-                  不要
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </>
-  );
-}
-
 /* ───────── 世界时间 ───────── */
 
 type TimeTab = 'era' | 'months' | 'week' | 'special' | 'speed';
@@ -761,7 +474,23 @@ export function TimeSection({
               <div className="wf-fld">
                 <div className="wf-lb">时间流速</div>
                 <div className="wf-big-num">
-                  ×{calendar.mode === 'custom' ? calendar.speed : 1}
+                  ×
+                  <input
+                    className="wf-speed-input"
+                    type="number"
+                    min={0.1}
+                    max={100}
+                    step={0.1}
+                    aria-label="世界时间流速"
+                    disabled={calendar.mode !== 'custom'}
+                    value={calendar.mode === 'custom' ? calendar.speed : 1}
+                    onChange={(event) =>
+                      updateCalendar((value) => ({
+                        ...value,
+                        speed: Math.min(100, Math.max(0.1, Number(event.target.value) || 0.1)),
+                      }))
+                    }
+                  />
                   <small>现实 1 小时 = 世界 {calendar.mode === 'custom' ? calendar.speed : 1} 小时</small>
                 </div>
                 <input
