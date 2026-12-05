@@ -2,83 +2,66 @@ import { useState } from 'react';
 import { SvgIcon } from '../../components/SvgIcon';
 import type { DraftSource, WorldGenerationMode } from './worldGeneration';
 
-type Field = { label: string; value: string; source: DraftSource };
+type Field = { label: string; english: string; value: string; source: DraftSource; required?: boolean };
 type Candidate = { id: string; name: string; profile: string; selected: boolean };
-
-const labels: Record<DraftSource, string> = { user: '用户输入', system: '系统补全', edited: '用户修改' };
-const initialFields: Field[] = [
-  { label: '世界名称', value: '潮汐线以北', source: 'system' },
-  { label: '世界概述', value: '一座被潮汐重新划分边界的临海城。人们用旧地图交换记忆，用灯塔确认彼此还在同一片世界里。', source: 'system' },
-  { label: '背景与时代', value: '近未来的海岸都市。城市没有被摧毁，只是逐渐学会把变化当作日常。', source: 'edited' },
-  { label: '环境与空间', value: '港区、潮汐档案馆、沿海高架与一座不再指向陆地的旧灯塔。', source: 'system' },
-  { label: '关系情境', value: '两个人都在寻找同一张不存在于现行地图上的旧海图。', source: 'system' },
-  { label: '时间设定', value: '现实时间流速；每次潮汐被视为一个可记忆的章节。自定义日历：待确认。', source: 'system' },
+const sourceLabels: Record<DraftSource, string> = { user: '用户输入', system: 'AI 补全', edited: '用户修改' };
+const fields: Field[] = [
+  { label: '背景', english: 'Premise', value: '一座被潮汐重新划分边界的临海城。人们用旧地图交换记忆，用灯塔确认彼此还在同一片世界里。', source: 'system', required: true },
+  { label: '时代', english: 'Era', value: '近未来的海岸都市。城市没有被摧毁，只是逐渐学会把变化当作日常。', source: 'edited' },
+  { label: '地点 / 空间', english: 'Places', value: '港区、潮汐档案馆、沿海高架与一座不再指向陆地的旧灯塔。', source: 'system' },
+  { label: '氛围', english: 'Mood', value: '潮湿、低照度、旧纸张，很多话只说一半，剩下的由潮声说完。', source: 'system' },
+  { label: '运行规则', english: 'Rules', value: '潮汐档案不会被真正删除；写下真名的信一定会被收到。', source: 'system' },
+  { label: '故事线索', english: 'Threads', value: '一张不存在于现行地图上的旧海图，正在不同的人手里出现。', source: 'system' },
 ];
 const initialCandidates: Candidate[] = [
   { id: 'a', name: '林澈', profile: '潮汐档案馆的夜班修复师。相信被删去的记录仍然会以别的方式回来。', selected: true },
   { id: 'b', name: '伊诺', profile: '沿海高架的维护员，熟悉城市每一处会在雾里改变方向的入口。', selected: false },
   { id: 'c', name: '未命名候选', profile: '与旧灯塔有关的人。身份、目标和与世界规则的联系待补全。', selected: false },
 ];
-
-function SourceTag({ source }: { source: DraftSource }) {
-  return <span className={`draft-source draft-source-${source}`}><i />{labels[source]}</span>;
+function SourceTag({ source }: { source: DraftSource }) { return <span className={'prototype-source prototype-source-' + source}><i />{sourceLabels[source]}</span>; }
+function StructureMark() {
+  return <div className="prototype-world-mark"><span className="prototype-world-label">你的世界 <em>正在成形</em></span><svg viewBox="0 0 400 480" role="img" aria-label="由面、线、点和时间层组成的世界结构图">
+    <defs><pattern id="prototype-plane" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V7" stroke="var(--ink)" strokeWidth="1" /></pattern></defs>
+    <path d="M24 148H372M24 333H372" stroke="var(--ink-muted)" strokeDasharray="3 6" /><path d="M38 104L194 82L168 193L16 216Z" fill="url(#prototype-plane)" stroke="var(--ink)" /><path d="M224 164L370 132L344 242L200 264Z" fill="var(--ink)" /><path d="M64 310L334 278M46 392L358 344" stroke="var(--accent)" strokeWidth="2" strokeDasharray="5 5" /><path d="M88 55L308 428M142 43L354 368M15 262L378 221" stroke="var(--ink-muted)" strokeWidth="1" opacity=".7" />
+    {[[72,170],[132,145],[260,207],[313,185],[118,356],[296,321]].map(([x,y], index) => <g key={x + '-' + y}><rect x={x - 5} y={y - 5} width="10" height="10" fill={index === 2 ? 'var(--paper)' : 'var(--ink)'} stroke="var(--ink)" strokeWidth="1.5" /><text x={x + 10} y={y + 4} fontFamily="var(--font-display)" fontSize="12" fill="var(--ink-muted)">{['档案馆','港区','林澈','高架','灯塔','旧海图'][index]}</text></g>)}
+    <g fill="var(--ink-muted)" fontFamily="var(--font-mono)" fontSize="9"><text x="28" y="128">GROUND / 地面</text><text x="28" y="320">RULE / 规则</text><text x="28" y="412" fill="var(--accent)">NOW / 此刻</text></g><path d="M25 442H375" stroke="var(--ink)" /><path d="M48 438v8M103 438v8M158 438v8M213 438v8M268 438v8M323 438v8" stroke="var(--ink)" /><text x="25" y="462" fontFamily="var(--font-mono)" fontSize="9" fill="var(--ink-muted)">01</text><text x="352" y="462" fontFamily="var(--font-mono)" fontSize="9" fill="var(--ink-muted)">12</text>
+  </svg><p>面是人们生活的地方，线是贯穿一切的规则和时间，点是住在里面的人。</p><ul className="prototype-legend"><li><b className="legend-plane" />面 <span>地点</span><em>已生成</em></li><li><b className="legend-rule" />线 <span>规则</span><em>待确认</em></li><li><b className="legend-point" />点 <span>角色</span><em>候选</em></li><li><b className="legend-time" />红线 <span>世界此刻</span><em>流动</em></li></ul></div>;
 }
-function Glyph() {
-  return <svg className="world-generation-glyph" viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="52" /><path d="M16 90c22-20 37-20 62 0s40 20 66 0M26 58c18 14 37 14 54 0s37-14 54 0M80 28v104M45 42c18 22 18 54 0 76M115 42c-18 22-18 54 0 76" /><circle cx="80" cy="80" r="4" className="world-generation-glyph-core" /></svg>;
+function DirectionDiagram({ mode }: { mode: 'world' | 'character' }) {
+  return <svg className="prototype-direction-svg" viewBox="0 0 300 170" aria-hidden="true"><defs><pattern id={'dir-' + mode} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" stroke="var(--ink)" strokeWidth="1.2" /></pattern></defs>
+    {mode === 'world' ? <><path d="M0 27H300M-8 151L306 113M-8 65L306 77" stroke="var(--ink)" /><path d="M44 49H166L150 103H28Z" fill={'url(#dir-' + mode + ')'} stroke="var(--ink)" /><path d="M184 72H278L264 131H168Z" fill="var(--ink)" /><circle cx="77" cy="80" r="5" fill="var(--ink)" /><circle cx="206" cy="100" r="5" fill="var(--paper)" stroke="var(--ink)" /><circle cx="246" cy="117" r="5" fill="var(--ink)" /></> : <><path d="M145 32V140M52 86H260" stroke="var(--ink)" /><circle cx="78" cy="74" r="9" fill="var(--ink)" /><circle cx="216" cy="62" r="9" fill="var(--ink)" /><circle cx="144" cy="117" r="9" fill="var(--paper)" stroke="var(--ink)" /><path d="M78 74L216 62L144 117Z" fill="none" stroke="var(--accent)" strokeWidth="2" /><path d="M20 147H280" stroke="var(--ink-muted)" strokeDasharray="3 5" /></>}<text x="8" y="164" fontFamily="var(--font-display)" fontSize="10" fill="var(--ink-muted)">{mode === 'world' ? '先有地面，人物随后住进来' : '先放点，世界从关系之间长出'}</text></svg>;
 }
 
 export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   const [mode, setMode] = useState<WorldGenerationMode>('characters-to-world');
   const [seed, setSeed] = useState('两个彼此不愿承认已经认识很久的人，在海边城市寻找一张旧海图。');
-  const [fields, setFields] = useState(initialFields);
+  const [draftFields, setDraftFields] = useState(fields);
   const [candidates, setCandidates] = useState(initialCandidates);
-  const [tab, setTab] = useState('world');
+  const [section, setSection] = useState<'entry' | 'world' | 'characters' | 'identity'>('entry');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('这是可编辑草案；确认前不会写入正式世界。');
-
-  function updateField(index: number, value: string) {
-    setFields((current) => current.map((field, i) => i === index ? { ...field, value, source: 'edited' } : field));
-  }
-  function regenerate(label: string) {
-    setBusy(true); setNotice(`正在只重生成「${label}」区块，其余草案保持不变。`);
-    window.setTimeout(() => {
-      setBusy(false);
-      setFields((current) => current.map((field) => field.label === label ? { ...field, value: `${field.value}（新的候选方向，待确认）`, source: 'system' } : field));
-      setNotice(`「${label}」已生成新的候选版本，仍需你确认。`);
-    }, 420);
-  }
-  function runGeneration() {
-    setBusy(true); setNotice('正在根据当前种子生成草案…');
-    window.setTimeout(() => { setBusy(false); setNotice('草案已更新，所有内容仍可编辑。'); }, 420);
-  }
-
-  return <main className="world-generation-page">
-    <div className="world-generation-bg" aria-hidden="true"><Glyph /><span>GENERATIVE<br />WORLD STUDY</span></div>
-    <header className="generation-header"><button className="text-back" onClick={onCancel}><SvgIcon name="back" />返回世界大厅</button><div className="generation-header-meta"><span>WORLD / DRAFT 01</span><span>LOCAL ONLY</span></div></header>
-    <div className="generation-layout">
-      <section className="generation-seed-column">
-        <div className="generation-kicker"><span>01</span><span>WORLD GENERATION STUDY</span></div>
-        <h1>让世界<br /><em>先成为草案</em></h1>
-        <p className="generation-lede">从一个世界种子，或几个人的微小线索开始。AI 只提出候选；你决定什么会成为共同背景。</p>
-        <fieldset className="generation-modes"><legend>选择生成方向</legend>
-          <label className={mode === 'characters-to-world' ? 'is-active' : ''}><input type="radio" checked={mode === 'characters-to-world'} onChange={() => setMode('characters-to-world')} /><span><b>角色 → 世界</b><small>让角色的关系和处境长出共同生活的世界。</small></span><i>01</i></label>
-          <label className={mode === 'world-to-characters' ? 'is-active' : ''}><input type="radio" checked={mode === 'world-to-characters'} onChange={() => setMode('world-to-characters')} /><span><b>世界 → 角色</b><small>从世界规则与氛围提出多个可选角色。</small></span><i>02</i></label>
-        </fieldset>
-        <label className="generation-seed-label"><span>{mode === 'characters-to-world' ? '角色种子 / 多个线索' : '世界种子 / 起点描述'}</span><small>可以只写一点，未知内容交给系统提出候选。</small><textarea value={seed} onChange={(event) => setSeed(event.target.value)} rows={5} /></label>
-        {mode === 'characters-to-world' && <div className="seed-chips"><span>角色 01 · 林澈</span><button type="button" onClick={() => setSeed(`${seed} 另一个角色熟悉城市的潮汐入口。`)}>＋ 添加角色种子</button></div>}
-        <div className="generation-actions"><button className="generation-primary" type="button" onClick={runGeneration}>{busy ? '生成中…' : '生成 / 更新草案'}<span>↗</span></button><span className="generation-local-note">不会自动保存正式世界</span></div>
-        <div className="generation-todo"><span className="todo-dot" />待确认：创建步骤、必填字段、身份填写位置与最终视觉流程</div>
-      </section>
-      <section className="generation-draft-column" aria-label="世界生成草案">
-        <div className="draft-topline"><div><span className="generation-kicker">02 / REVIEWABLE DRAFT</span><h2>世界草案 <em>可编辑</em></h2></div><span className="draft-revision">REV. 03<br />{candidates.filter((candidate) => candidate.selected).length} 个角色已选</span></div>
-        <div className="draft-notice"><span className="notice-mark" />{notice}</div>
-        <nav className="draft-tabs" aria-label="草案区块"><button className={tab === 'world' ? 'is-active' : ''} onClick={() => setTab('world')}>世界内容</button><button className={tab === 'characters' ? 'is-active' : ''} onClick={() => setTab('characters')}>候选角色 <small>{candidates.length}</small></button><button className={tab === 'identity' ? 'is-active' : ''} onClick={() => setTab('identity')}>我的身份</button><button className={tab === 'visual' ? 'is-active' : ''} onClick={() => setTab('visual')}>视觉线索</button></nav>
-        {tab === 'world' && <div className="draft-content"><div className="shared-banner"><span>SHARED WORLD CONTEXT</span><p>以下内容会作为后续 AI 生成时的世界共享背景。角色私有记忆、世界书与知识库不会自动写入这里。</p></div><div className="draft-fields">{fields.map((field, index) => <article className="draft-field" key={field.label}><div className="draft-field-heading"><label htmlFor={`draft-${index}`}>{field.label}</label><SourceTag source={field.source} /></div><textarea id={`draft-${index}`} value={field.value} onChange={(event) => updateField(index, event.target.value)} rows={field.label === '世界概述' || field.label === '背景与时代' ? 4 : 3} /><button type="button" className="regenerate-link" onClick={() => regenerate(field.label)} disabled={busy}>局部重新生成 <span>↗</span></button></article>)}</div><div className="context-grid"><div><b>规则</b><span>不替用户锁定未知设定</span></div><div><b>地点 / 组织 / 事件</b><span>作为世界级线索保存</span></div><div><b>时间设定</b><span>自定义日历：待确认</span></div></div></div>}
-        {tab === 'characters' && <div className="draft-content"><div className="shared-banner"><span>CANDIDATE CHARACTERS</span><p>这里的角色只作为候选。选择、编辑或删除都不会直接加入正式世界。</p></div><div className="candidate-list">{candidates.map((candidate, index) => <article className={`candidate-card ${candidate.selected ? 'is-selected' : ''}`} key={candidate.id}><div className="candidate-index">0{index + 1}</div><div className="candidate-main"><div className="candidate-heading"><input type="checkbox" checked={candidate.selected} onChange={() => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, selected: !item.selected } : item))} /><input value={candidate.name} onChange={(event) => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, name: event.target.value } : item))} aria-label="候选角色名称" /><SourceTag source="system" /></div><textarea value={candidate.profile} onChange={(event) => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, profile: event.target.value } : item))} rows={3} /><div className="candidate-actions"><button type="button" onClick={() => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, selected: !item.selected } : item))}>{candidate.selected ? '已选择' : '选择候选'}</button><button type="button" onClick={() => { setCandidates((items) => items.filter((item) => item.id !== candidate.id)); setNotice('候选角色已移除，尚未写入正式世界。'); }}>删除候选</button><button type="button" onClick={() => regenerate('候选角色')}>重新生成</button></div></div></article>)}</div><button className="add-candidate" type="button" onClick={() => setCandidates((items) => [...items, { id: `new-${items.length}`, name: '新候选角色', profile: '由你继续编辑；与世界规则的联系待确认。', selected: false }])}>＋ 添加候选角色</button></div>}
-        {tab === 'identity' && <div className="draft-content"><div className="shared-banner"><span>USER IDENTITY / LATER</span><p>用户身份可以最后填写。这里先保留入口，不代表最终创建步骤已经确定。</p></div><article className="identity-placeholder"><div className="identity-orbit">?</div><div><h3>我的身份</h3><p>待确认：身份是在确认世界前填写，还是进入世界后再补全。</p><button type="button" onClick={() => setNotice('身份填写位置仍是待确认项，本版只保留入口。')}>标记为待确认</button></div></article></div>}
-        {tab === 'visual' && <div className="draft-content"><div className="shared-banner"><span>VISUAL THREADS</span><p>视觉线索属于生成草案，具体世界主题与形体绑定规则待产品确认。</p></div><div className="visual-grid"><div className="visual-swatch red" /><div className="visual-swatch fog" /><div className="visual-swatch ink" /><div className="visual-clue"><b>潮湿、低照度、旧纸张</b><span>系统提出的氛围候选</span></div></div></div>}
-        <footer className="draft-footer"><div><span className="confirm-lock" />确认后才保存正式世界</div><button type="button" className="confirm-draft" onClick={() => setNotice('确认入口仅用于展示边界；正式保存流程待视觉原型共同确认。')}>确认草案 <span>→</span></button></footer>
-      </section>
-    </div>
+  const [notice, setNotice] = useState('草案尚未确认，不会保存为正式世界。');
+  function updateField(index: number, value: string) { setDraftFields((current) => current.map((field, i) => i === index ? { ...field, value, source: 'edited' } : field)); }
+  function regenerate(label: string) { setBusy(true); setNotice('正在只重生成「' + label + '」，其他区块保持不变。'); window.setTimeout(() => { setBusy(false); setDraftFields((current) => current.map((field) => field.label === label ? { ...field, value: field.value + '（新的候选方向，待确认）', source: 'system' } : field)); setNotice('「' + label + '」已更新，仍需要你确认。'); }, 420); }
+  function generate() { setBusy(true); setSection('world'); setNotice('正在根据当前种子生成草案…'); window.setTimeout(() => { setBusy(false); setNotice('草案已更新。用户内容与 AI 补全仍可逐项编辑。'); }, 420); }
+  function choose(candidate: Candidate) { setCandidates((current) => current.map((item) => item.id === candidate.id ? { ...item, selected: !item.selected } : item)); }
+  const sectionIndex = section === 'entry' ? '00' : section === 'world' ? '01' : section === 'characters' ? '02' : '03';
+  const sectionName = section === 'entry' ? '新的世界' : section === 'world' ? '世界设定' : section === 'characters' ? '角色候选' : '你的身份';
+  const sectionEn = section === 'entry' ? 'A New World' : section === 'world' ? 'The Setting' : section === 'characters' ? 'The Cast' : 'Who You Are';
+  return <main className="world-prototype-page">
+    <header className="prototype-top"><div className="prototype-brand"><b>意识之海</b><i>sea of consciousness</i></div><div className="prototype-clock"><b>{new Date().toLocaleTimeString('zh-CN', { hour12: false })}</b><span>草案 <em>本地暂存</em></span></div></header>
+    <nav className="prototype-rail" aria-label="世界生成阶段">{['起点','世界','角色','身份'].map((label, index) => { const key = ['entry','world','characters','identity'][index] as typeof section; return <button key={label} type="button" className={section === key ? 'is-current' : section !== 'entry' && index === 0 ? 'is-done' : ''} onClick={() => setSection(key)}><i /><span>{label}</span><small>0{index + 1}</small></button>; })}</nav>
+    <div className="prototype-stage"><aside className="prototype-aside"><StructureMark /><div className="prototype-aside-note"><span className="prototype-dot" />{notice}</div></aside><section className="prototype-main">
+      <header className="prototype-section-head"><span className="prototype-outline-number">{sectionIndex}</span><p>{section === 'entry' ? '开始之前' : '第 ' + sectionIndex + ' 步 / 世界草案'}</p><h1>{sectionName}</h1><i>{sectionEn}</i></header>
+      <div className={'prototype-task ' + (notice.includes('更新') ? 'is-ok' : '')} role="status"><span className="task-mark" /><div><span>这一步要做的</span><strong>{section === 'entry' ? '选一个起点' : section === 'world' ? '写一句背景，或逐项决定 AI 的提议' : section === 'characters' ? '选择、编辑或换掉候选角色' : '决定你是谁，或者先跳过'}</strong><small>{section === 'entry' ? '先有世界，还是先有人？两边最后都会得到完整的世界。' : notice}</small></div><b>{section === 'entry' ? '待选择' : '可继续'}</b></div>
+      <dl className="prototype-give"><div><dt>你需要提供</dt><dd>{section === 'entry' ? '一个方向' : mode === 'world-to-characters' ? '世界种子或一句背景' : '一位或几位角色种子'}</dd></div><div><dt>AI 会生成</dt><dd>{section === 'entry' ? '按方向决定先生成什么' : '补全共享世界内容，并提出候选角色'}</dd></div></dl>
+      {section === 'entry' && <div className="prototype-entry"><p className="prototype-lead">一个世界由三样东西搭成：<b>面</b>是人们生活的地方，<b>线</b>是贯穿一切的规则和流过的时间，<b>点</b>是住在里面的人。</p><div className="prototype-directions" role="radiogroup" aria-label="生成方向">
+        <button className={mode === 'world-to-characters' ? 'is-selected' : ''} type="button" onClick={() => setMode('world-to-characters')}><div className="direction-head"><span>No-A</span><b>{mode === 'world-to-characters' ? '已选择' : '世界先'}</b></div><DirectionDiagram mode="world" /><p className="direction-sequence"><b>面</b>地点 → <b>线</b>规则 → <b>点</b>人物</p><h2>世界生成角色<i>World first, then its people</i></h2><p className="direction-copy">你描述一个地方、一个时代、几条规则。AI 提出住在这里的角色，由你挑选、改写或换掉。</p><dl><div><dt>你提供</dt><dd>一句背景<br /><small>其余内容可留空</small></dd></div><div><dt><span className="prototype-ai-mark" aria-hidden="true" />AI 生成</dt><dd>世界补全<br />候选角色与关系</dd></div></dl><span className="direction-pick" /></button>
+        <button className={mode === 'characters-to-world' ? 'is-selected' : ''} type="button" onClick={() => setMode('characters-to-world')}><div className="direction-head"><span>No-B</span><b>{mode === 'characters-to-world' ? '已选择' : '角色先'}</b></div><DirectionDiagram mode="character" /><p className="direction-sequence"><b>点</b>人物 → <b>线</b>关系 → <b>面</b>地点</p><h2>角色生成世界<i>People first, the world grows between them</i></h2><p className="direction-copy">你放进一位或几位角色作为种子。他们的身份、心事和彼此的牵连，决定世界的地点、规则和线索。</p><dl><div><dt>你提供</dt><dd>一位或几位角色<br /><small>只写姓名也能继续</small></dd></div><div><dt><span className="prototype-ai-mark" aria-hidden="true" />AI 生成</dt><dd>从角色推断的世界<br />补全角色资料</dd></div></dl><span className="direction-pick" /></button>
+      </div><div className="prototype-seed-box"><label>世界种子 / 角色种子</label><small>可以只写一点，未知内容交给 AI 提出候选。</small><textarea value={seed} onChange={(event) => setSeed(event.target.value)} rows={4} /><div className="prototype-actions"><button className="prototype-ai-button" type="button" onClick={generate}>{busy ? '正在想…' : 'AI 根据当前种子生成草案'}</button><span>确认前不会保存正式世界</span></div></div></div>}
+      {section === 'world' && <div className="prototype-world-editor"><p className="prototype-lead">世界设定是后续 AI 生成时使用的<strong>共享世界背景</strong>。角色私有记忆、世界书和知识库不会自动写入这里。</p><div className="prototype-editor-grid"><nav className="prototype-field-nav">{draftFields.map((field, index) => <button key={field.label} className={index === 0 ? 'is-active' : ''} type="button"><span>0{index + 1}</span><b>{field.label}</b><small>{field.source === 'system' ? 'AI 补全' : field.source === 'edited' ? '已修改' : '用户输入'}</small></button>)}</nav><div className="prototype-editor-fields">{draftFields.map((field, index) => <article key={field.label}><div><b>0{index + 1} / 06</b><label>{field.label}<i>{field.english}</i></label><SourceTag source={field.source} /></div><textarea value={field.value} onChange={(event) => updateField(index, event.target.value)} rows={index === 0 ? 5 : 3} /><div className="prototype-field-actions"><span>{field.required ? '影响世界运行 · 必填' : '可留空'}</span><button type="button" onClick={() => regenerate(field.label)} disabled={busy}>AI {busy ? '生成中' : 'AI 提议 / 换一个'}</button></div></article>)}</div></div></div>}
+      {section === 'characters' && <div className="prototype-character-editor"><p className="prototype-lead">这些角色只是<strong>候选</strong>，不会自动正式加入世界。你可以选择、编辑、删除或单独重新生成。</p><div className="prototype-candidate-grid">{candidates.map((candidate, index) => <article className={candidate.selected ? 'is-selected' : ''} key={candidate.id}><header><span>0{index + 1}</span><b>{candidate.selected ? '已选择' : '候选角色'}</b><SourceTag source="system" /></header><div className="candidate-name"><input value={candidate.name} onChange={(event) => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, name: event.target.value } : item))} /><input type="checkbox" checked={candidate.selected} onChange={() => choose(candidate)} /></div><textarea value={candidate.profile} onChange={(event) => setCandidates((items) => items.map((item) => item.id === candidate.id ? { ...item, profile: event.target.value } : item))} rows={4} /><footer><button type="button" onClick={() => choose(candidate)}>{candidate.selected ? '取消选择' : '选入这个世界'}</button><button type="button" onClick={() => setCandidates((items) => items.filter((item) => item.id !== candidate.id))}>删除</button><button type="button" onClick={() => regenerate('候选角色')}>重新生成</button></footer></article>)}</div><button className="prototype-add-candidate" type="button" onClick={() => setCandidates((items) => [...items, { id: 'new-' + items.length, name: '新候选角色', profile: '由你继续编辑；与世界规则的联系待确认。', selected: false }])}><span className="prototype-add-mark" aria-hidden="true" />添加一个候选角色</button></div>}
+      {section === 'identity' && <div className="prototype-identity"><p className="prototype-lead">用户身份可以最后填写。此入口只表达产品边界，具体填写步骤仍然<strong>待确认</strong>。</p><div className="prototype-identity-box"><span>?</span><div><h2>我的身份</h2><p>可以先保持默认，进入世界后再定；也可以在正式确认前补全。</p><button type="button" onClick={() => setNotice('身份填写位置仍待视觉原型共同确认。')}>标记为待确认</button></div></div></div>}
+      <footer className="prototype-footer"><span><i />{notice}</span><div><button className="prototype-back" type="button" onClick={onCancel}>返回大厅</button><button className="prototype-next" type="button" onClick={() => section === 'entry' ? generate() : setNotice('确认入口仅用于展示边界；正式保存流程待共同确认。')}>{section === 'entry' ? '从这里开始' : '确认草案'} <b className="prototype-arrow" aria-hidden="true" /></button></div></footer>
+    </section></div>
   </main>;
 }
