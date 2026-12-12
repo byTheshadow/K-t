@@ -5,24 +5,30 @@ function at(seconds: number): CSSProperties {
   return { '--d': `${seconds}s` } as CSSProperties;
 }
 
+const STAR_PATH = 'M50 0C53 38 62 47 100 50 62 53 53 62 50 100 47 62 38 53 0 50 38 47 47 38 50 0Z';
+
 /**
- * 页面底层的装饰场：几何面、贯穿线、路径、点位、环形轨迹与星点。
- * 纯粹是视觉语言，不承载任何产品含义，也不参与可访问性树。
+ * 页面底层的平面构成装饰场：对齐 `意识之海_创造世界_原型_v2.html` 的半调角、结构框线、
+ * 裁切角标、四芒星、轨迹曲线与侧边竖排字标。
+ * 纯粹作为视觉语言，不承载教学文字，也不参与可访问性树。
  */
-export function WorldForgeAmbience() {
+export function WorldForgeAmbience({ vertLabel = 'SEA OF CONSCIOUSNESS // WORLD FORGE' }: { vertLabel?: string }) {
   return (
     <>
       <div className="wf-ambient" aria-hidden="true">
-        <svg viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" focusable="false">
+        <div className="wf-dht wf-dht-top" />
+        <div className="wf-dht wf-dht-bottom" />
+
+        <svg className="wf-ambient-svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" focusable="false">
           <g>
             <polygon className="wf-plane" points="118,158 356,110 316,248 82,284" />
             <polygon className="wf-plane wf-plane-solid" points="822,208 1078,150 1038,308 782,348" />
             <path className="wf-geo" d="M42 410L1130 338" />
             <path className="wf-geo wf-geo-accent" d="M90 520L1090 438" />
             <path className="wf-geo" d="M262 34L528 822M572 12L828 762" />
-            <circle className="wf-node" cx="274" cy="222" r="7" />
-            <circle className="wf-node wf-node-hollow" cx="876" cy="280" r="7" />
-            <circle className="wf-node" cx="710" cy="620" r="5" />
+            <circle className="wf-node" cx="274" cy="222" r="6" />
+            <circle className="wf-node wf-node-hollow" cx="876" cy="280" r="6" />
+            <circle className="wf-node" cx="710" cy="620" r="4.5" />
             <g className="wf-rings">
               <circle cx="1012" cy="678" r="72" />
               <circle cx="1012" cy="678" r="116" />
@@ -34,13 +40,30 @@ export function WorldForgeAmbience() {
           <path className="wf-route" d="M80 790C260 620 430 700 570 500S870 170 1160 90" />
           <path className="wf-route wf-route-accent" d="M120 120C300 260 420 140 650 320S940 530 1140 430" />
         </svg>
-        <span className="wf-rule" style={{ left: '14%', top: 0, bottom: 0 }} />
-        <span className="wf-rule" style={{ right: '6%', top: 0, height: '38%' }} />
-        <span className="wf-frame wf-frame-a" />
-        <span className="wf-frame wf-frame-b" />
-        {Array.from({ length: 12 }, (_, index) => (
-          <i key={index} className={'wf-star' + (index % 5 === 1 ? ' wf-star-accent' : '')} />
-        ))}
+
+        <div className="wf-dfr" style={{ right: '7%', top: '20%', width: '15%', height: '26%' }} />
+        <div className="wf-dfr" style={{ right: '3%', top: '14%', width: '22%', height: '34%' }} />
+        <div className="wf-dvl" style={{ right: '15%', top: 0, height: '30%' }} />
+        <div className="wf-dvl" style={{ right: '2.4%', bottom: 0, height: '24%' }} />
+
+        <svg className="wf-dst" style={{ '--s': '52px', right: '11%', top: '38%' } as CSSProperties} viewBox="0 0 100 100" focusable="false">
+          <path d={STAR_PATH} />
+        </svg>
+        <svg className="wf-dst is-accent" style={{ '--s': '20px', left: '49%', top: '10%', animationDelay: '-2s' } as CSSProperties} viewBox="0 0 100 100" focusable="false">
+          <path d={STAR_PATH} />
+        </svg>
+        <svg className="wf-dst" style={{ '--s': '28px', left: '2.4%', bottom: '14%', animationDelay: '-1s' } as CSSProperties} viewBox="0 0 100 100" focusable="false">
+          <path d={STAR_PATH} />
+        </svg>
+
+        <i className="wf-dcm a" />
+        <i className="wf-dcm b" />
+        <i className="wf-dcm c" />
+        <i className="wf-dcm d" />
+      </div>
+
+      <div className="wf-dvert" aria-hidden="true">
+        {vertLabel}
       </div>
       <div className="wf-grain" aria-hidden="true" />
     </>
@@ -51,10 +74,7 @@ const HATCH_ID = { world: 'wf-hatch-world', people: 'wf-hatch-people' } as const
 
 type PlotDirection = keyof typeof HATCH_ID;
 
-/**
- * 方向卡里的小图示：一条地平线、几块几何面、几个点位。
- * 它说明「先有谁」，不解释点线面本身代表什么。
- */
+/** 方向卡内的几何构成小图：仅表现创造顺序，不做概念教学。 */
 export function DirectionPlot({ direction }: { direction: PlotDirection }) {
   const hatch = HATCH_ID[direction];
   return (

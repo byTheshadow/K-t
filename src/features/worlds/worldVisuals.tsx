@@ -26,7 +26,7 @@ export type MapModel = {
   phase: SectionKey;
   background: boolean;
   places: string[];
-  guides: string[];
+  loreCount: number;
   characters: { id: string; name: string }[];
   edges: [string, string][];
   self: boolean;
@@ -34,7 +34,7 @@ export type MapModel = {
   clockRatio: number;
 };
 
-/** 每一步点亮世界图的一部分，其余部分压暗。 */
+/** 每一步点亮对应构成层，其余层柔和退暗（纯视觉反馈，不作教学解释）。 */
 const FOCUS: Record<SectionKey, string[] | null> = {
   entry: null,
   world: ['horizon', 'plane', 'rule'],
@@ -43,17 +43,6 @@ const FOCUS: Record<SectionKey, string[] | null> = {
   seeds: ['point', 'line'],
   self: ['self'],
   result: null,
-};
-
-const LAYER_ORDER: Record<string, number> = {
-  plane: 0,
-  horizon: 0.4,
-  rule: 0.6,
-  time: 1,
-  point: 1.3,
-  line: 1.7,
-  hook: 2,
-  self: 2.3,
 };
 
 function layerClass(layer: string, focus: string[] | null): string {
@@ -86,15 +75,18 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
     return {
       x: plane.x + plane.skew * (1 - v) + plane.slot.w * u,
       y: plane.y + plane.slot.h * v,
-      delay: LAYER_ORDER.point + index * 0.09,
     };
   });
 
   const nowX = 16 + model.clockRatio * 368;
+  const ruleLineCount = Math.max(2, Math.min(5, model.loreCount || 3));
 
   return (
     <div className="wm">
-      <svg className="wm-svg" viewBox="0 0 400 480" role="img" aria-label="世界图">
+      <span className="wm-lb">
+        实时构图 <i>· LIVE</i>
+      </span>
+      <svg className="wm-svg" viewBox="0 0 400 480" role="img" aria-label="世界构成预览图">
         <defs>
           <pattern id="wm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="1.2" height="6" fill="var(--ink)" />
@@ -160,27 +152,24 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
         </g>
 
         <g className={layerClass('rule', focus)}>
-          {Array.from(
-            { length: Math.max(3, Math.min(5, model.guides.filter((guide) => guide.trim()).length || 3)) },
-            (_, index) => {
-              const y0 = 112 + hashUnit(`ru${index}`) * 280;
-              const angle = (hashUnit(`rua${index}`) - 0.5) * 0.6;
-              const y1 = y0 + 420 * Math.tan(angle);
-              const ghost = model.guides.filter((guide) => guide.trim()).length === 0;
-              return (
-                <line
-                  key={`rule${index}`}
-                  className={'wm-item' + (ghost ? ' wm-ghost' : ' wm-draw')}
-                  style={{ '--i': index } as CSSProperties}
-                  x1="-10"
-                  y1={y0}
-                  x2="410"
-                  y2={y1}
-                  pathLength={1}
-                />
-              );
-            },
-          )}
+          {Array.from({ length: ruleLineCount }, (_, index) => {
+            const y0 = 112 + hashUnit(`ru${index}`) * 280;
+            const angle = (hashUnit(`rua${index}`) - 0.5) * 0.6;
+            const y1 = y0 + 420 * Math.tan(angle);
+            const ghost = model.loreCount === 0;
+            return (
+              <line
+                key={`rule${index}`}
+                className={'wm-item' + (ghost ? ' wm-ghost' : ' wm-draw')}
+                style={{ '--i': index } as CSSProperties}
+                x1="-10"
+                y1={y0}
+                x2="410"
+                y2={y1}
+                pathLength={1}
+              />
+            );
+          })}
         </g>
 
         <g className={layerClass('time', focus)}>
@@ -274,7 +263,7 @@ export function RedThreadGraph({ nodes, edges, empty }: { nodes: GraphNode[]; ed
 
   return (
     <div className="graph">
-      <svg viewBox="0 0 640 340" role="img" aria-label="角色关系">
+      <svg viewBox="0 0 640 340" role="img" aria-label="角色关系图">
         {edges.map((edge, index) => {
           const from = positions.find((item) => item.node.id === edge.a);
           const to = positions.find((item) => item.node.id === edge.b);

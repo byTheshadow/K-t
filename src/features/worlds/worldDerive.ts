@@ -1,11 +1,10 @@
-import type { CharacterDraft, FieldKey } from './worldCreationContent';
+import type { CharacterDraft } from './worldCreationContent';
 import type { Draft } from './worldDraft';
 
 const SURNAMES = ['顾', '苏', '江', '陆', '温', '谢', '宋', '程', '叶', '许', '傅', '钟'];
-const GIVEN = ['见', '遥', '南', '衍', '清', '野', '屿', '川', '岚', '柏', '疏', '砚'];
-const JOBS = ['常客', '看守', '记录者', '学徒', '联络人', '外来者', '修补匠', '值夜人'];
+const GIVEN = ['见', '遥', '南', '衍', '清', '野', '屿', '川', '岚', '柏', '疏', '闻'];
 
-/** 稳定哈希：同样的输入每次得到同样的结果，避免每次渲染角色名乱跳。 */
+/** 稳定哈希：相同输入得到稳定占位名，避免每次渲染乱跳。 */
 function hash(seed: string): number {
   let value = 2166136261;
   for (const char of seed) {
@@ -36,8 +35,10 @@ export function placeNames(draft: Draft): string[] {
   return draft.lists.place.map((item) => item.text.trim()).filter((text) => text.length > 0);
 }
 
-export function guideLines(draft: Draft): string[] {
-  return draft.lists.guide.map((item) => item.text.trim()).filter((text) => text.length > 0);
+export function loreLines(draft: Draft): string[] {
+  return draft.lore
+    .filter((entry) => entry.content.trim().length > 0)
+    .map((entry) => (entry.keys.length > 0 ? `${entry.keys.join('、')}：${entry.content.trim()}` : entry.content.trim()));
 }
 
 export function seedNames(draft: Draft): string[] {
@@ -51,73 +52,32 @@ export function selectedNames(draft: Draft): string[] {
 }
 
 /**
- * 候选角色按用户自己写下的内容推出来，不使用任何预设的示例人物。
- * 姓名是生成的占位值，身份取自用户填的地点，目标取自用户写的背景。
+ * 世界先方向的本地候选角色模拟（本轮不接 API，只输出精简角色卡草稿供挑选与编辑）。
+ * 不内置固定故事人设，仅保留基于用户输入的轻量占位信息。
  */
-export function deriveCandidates(draft: Draft): CharacterDraft[] {
+export function deriveCandidates(draft: Draft, salt = ''): CharacterDraft[] {
   const places = placeNames(draft);
-  const guides = guideLines(draft);
-  const seedText = draft.seed.trim();
+  const lore = loreLines(draft);
   const background = firstClause(draft.text.bg);
-  const anchor = places[0] ?? (background ? background : '这个世界');
-  const seedKey = `${draft.text.bg}|${draft.text.era}|${places.join(',')}|${seedText}`;
+  const era = firstClause(draft.text.era, 16);
+  const seedKey = `${draft.text.bg}|${draft.text.era}|${places.join(',')}|${lore.join('|')}|${draft.seed}|${salt}`;
 
-  return Array.from({ length: 6 }, (_, index) => {
-    const place = places[index % Math.max(1, places.length)] ?? anchor;
-    const job = JOBS[index % JOBS.length];
-    const goalSource = guides[index % Math.max(1, guides.length)];
+  return Array.from({ length: 4 }, (_, index) => {
+    const place = places[index % Math.max(1, places.length)];
+    const loreRef = lore[index % Math.max(1, lore.length)];
+    const bgParts = [
+      place ? `常出现在「${place}」一带` : background ? `生活在「${background}」的世界中` : '待补充身份背景',
+      era ? `所处年代参考：${era}` : '',
+    ].filter(Boolean);
+
     return {
-      id: `cand-${index + 1}`,
+      id: `cand-${Date.now()}-${index + 1}`,
       name: nameAt(seedKey + draft.mode, index),
-      role: `${place}的${job}`,
-      look: '',
-      traits: [],
-      voice: '',
-      line: '',
-      goal: goalSource
-        ? `遵守「${firstClause(goalSource, 14)}」这件事上，他并不打算让步。`
-        : background
-          ? `弄清「${background}」背后真正发生过什么。`
-          : `在${place}等一个还没到的人。`,
+      portraitUrl: '',
+      appearance: '',
+      background: bgParts.join('；'),
+      notes: loreRef ? `关联世界书条目：${firstClause(loreRef, 20)}` : '',
       relations: [],
     };
   });
-}
-
-/** AI 提议：全部由当前草案推出来，可以换一个。 */
-export function proposalVariants(key: FieldKey, draft: Draft): (string | string[])[] {
-  const places = placeNames(draft);
-  const guides = guideLines(draft);
-  const seeds = seedNames(draft);
-  const background = firstClause(draft.text.bg);
-  const era = firstClause(draft.text.era);
-  const lead = seeds[0] ?? '';
-  const place = places[0] ?? '';
-
-  switch (key) {
-    case 'bg':
-      return [
-        place
-          ? `${place}一带。日子照旧，只是有些事一直没被说清。`
-          : `${lead || '有人'}在这里过日子。一件不寻常的小事，把所有人慢慢牵到一起。`,
-        background ? `${background}。` : `${era || '这个年代'}，${place || '这里'}的人各自守着一件不说出口的事。`,
-      ];
-    case 'guide':
-      return [
-        ['叙事保持克制，不主动解释设定', '角色不会一次把心事说完'],
-        place ? [`${place}的日常细节要具体`, '冲突靠行动推动，不靠独白'] : ['冲突靠行动推动，不靠独白'],
-      ];
-    case 'era':
-      return [
-        era || '架空年代。用器物、称呼和交通方式暗示，不点明具体年份。',
-        background ? `与「${background}」相称的时代。` : '没有确切年代，人们用生活里的事来记时间。',
-      ];
-    case 'place':
-      return [
-        places.length > 0 ? [...places, '一处还没被提到的地方'] : ['中心地点', '一个安静的角落', '对外的出入口'],
-        place ? [`${place}的内部`, '只在特定时刻开放的地方'] : ['主要街道', '私下的房间'],
-      ];
-    default:
-      return [''];
-  }
 }

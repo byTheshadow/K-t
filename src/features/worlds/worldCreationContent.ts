@@ -2,142 +2,113 @@ import type { WorldGenerationMode } from './worldGeneration';
 
 export type SectionKey = 'entry' | 'world' | 'time' | 'cast' | 'seeds' | 'self' | 'result';
 
-/** 世界设定的四个字段：两个文本框 + 两个列表。 */
+/** 世界设定：世界观背景、按关键词检索的世界书，以及可选的年代与地点。 */
 export type FieldKey = 'bg' | 'guide' | 'era' | 'place';
 
 export type FieldDef = {
   key: FieldKey;
   name: string;
   latin: string;
-  kind: 'text' | 'list';
+  kind: 'text' | 'list' | 'lore';
   required?: boolean;
   runs?: boolean;
   question: string;
   use: string;
   placeholder: string;
-  examples: string[];
   tips: string[];
 };
 
 export const FIELD_DEFS: FieldDef[] = [
   {
     key: 'bg',
-    name: '世界观背景',
-    latin: 'Premise',
+    name: '故事的世界观背景',
+    latin: 'World Premise',
     kind: 'text',
     required: true,
-    question: '这个世界从哪里开始？',
-    use: '决定地点、氛围，以及每个角色的出发点。',
-    placeholder: '一个地方，加上一件和现实不一样的事。',
-    examples: ['一座被潮汐重新划分边界的临海城。', '一家只在夜里营业的旧书店。'],
-    tips: ['公式：一个地方 + 一件和现实不一样的事', '一句话就够，不必交代来龙去脉'],
+    runs: true,
+    question: '这个故事的世界观背景是什么？',
+    use: '作为当前世界的共享背景提供给 AI。它不是某个角色的私人记忆。',
+    placeholder: '写下故事发生的世界：社会与环境如何运转、与现实有哪些不同。若年代与地点已写在这里，下面对应项可直接留空。',
+    tips: ['先写世界本身，不必刻意拆成多个板块', '单个角色私下知道的信息，留给角色档案与私有记忆'],
   },
   {
     key: 'guide',
-    name: '特殊指导',
-    latin: 'Directives',
-    kind: 'list',
-    question: '有什么是 AI 一定要记住的？',
-    use: '写进每一轮生成，优先级高于其它设定。',
-    placeholder: '添加一条指导，回车确认',
-    examples: ['不要出现现代科技', '角色不会主动说出自己的秘密'],
-    tips: ['一条只写一件事', '写「要什么 / 不要什么」，比写理由更有用'],
+    name: '规则世界书',
+    latin: 'Worldbook',
+    kind: 'lore',
+    runs: true,
+    question: '有哪些规则或设定需要按关键词触发？',
+    use: '采用「关键词 + 具体内容」保存。后续仅在对话命中关键词时注入对应条目，不会把整本世界书全量塞进上下文。',
+    placeholder: '输入触发关键词，用逗号、顿号或空格分隔',
+    tips: ['一条条目只写一项规则或专有设定', '关键词尽量使用对话中会直接出现的词'],
   },
   {
     key: 'era',
-    name: '时代信息',
+    name: '年代信息',
     latin: 'Era',
     kind: 'text',
-    question: '它在什么年代？',
-    use: '影响用词、器物，以及日历的建议。',
-    placeholder: '真实的年代、架空的年代，或者干脆没有年代。',
-    examples: ['近未来，城市被海水淹到三楼', '没有年代，人们用「第几个雨季」记年'],
-    tips: ['写出一两件那个时代特有的东西，比写年份更有用'],
+    question: '需要单独补充年代信息吗？',
+    use: '选填。若世界观背景中已包含时代说明，可以直接留空，避免重复占用上下文。',
+    placeholder: '可留空。填写该世界的时代阶段、器物或技术水平等补充。',
+    tips: ['留空不会影响下一步', '后续进入世界后仍可随时修改'],
   },
   {
     key: 'place',
     name: '地点 / 空间',
     latin: 'Places',
     kind: 'list',
-    question: '故事会在哪些地方发生？',
-    use: '角色会在这些地点之间走动。故事里需要新地点时，AI 可以依据已有设定自行补充。',
-    placeholder: '添加一个地点，回车确认',
-    examples: ['港区', '潮汐档案馆', '沿海高架'],
-    tips: ['3 到 5 个就够，太多会让角色走不过来', '一个公共场所 + 一个私密角落，最容易生出故事'],
+    question: '需要单独列出哪些地点或空间？',
+    use: '选填。列出的地点会作为场景候选参考，不会强制全部同时出现。',
+    placeholder: '可留空。输入一个地点后按回车或点击添加',
+    tips: ['留空不会阻止继续', '可只写最常用的核心场所，其余在互动中自然展开'],
   },
 ];
 
 export const TEXT_KEYS = ['bg', 'era'] as const;
-export const LIST_KEYS = ['guide', 'place'] as const;
+export const LIST_KEYS = ['place'] as const;
 
 export type TextKey = (typeof TEXT_KEYS)[number];
 export type ListKey = (typeof LIST_KEYS)[number];
 
+/** 紧凑角色卡（参考 SillyTavern 精简结构）：姓名、图片、外貌词、身份背景、其他补充信息、关系。 */
 export type CharacterDraft = {
   id: string;
   name: string;
-  role: string;
-  look: string;
-  traits: string[];
-  voice: string;
-  line: string;
-  goal: string;
+  portraitUrl: string;
+  appearance: string;
+  background: string;
+  notes: string;
   relations: { to: string; label: string }[];
 };
 
-/** 空白角色模板，种子与新建候选共用。 */
-export const CHARACTER_DRAFT_PLACEHOLDER: CharacterDraft = {
-  id: 'character',
-  name: '',
-  role: '',
-  look: '',
-  traits: [],
-  voice: '',
-  line: '',
-  goal: '',
-  relations: [],
-};
+export function blankCharacter(id: string): CharacterDraft {
+  return {
+    id,
+    name: '',
+    portraitUrl: '',
+    appearance: '',
+    background: '',
+    notes: '',
+    relations: [],
+  };
+}
 
-export const TRAITS = ['寡言', '话多', '温和', '固执', '念旧', '精明', '嘴硬', '莽撞', '疏离', '敏感', '守信', '好奇'];
-
-export const VOICES = ['话很短', '絮絮叨叨', '书面腔', '带方言', '爱用比喻', '总在反问'];
-
-export const PREFERENCES = ['慢节奏', '对白多于叙述', '克制的情感', '允许悲剧', '角色会主动联系我', '多些日常'];
+export const CHARACTER_DRAFT_PLACEHOLDER: CharacterDraft = blankCharacter('character');
 
 export type IdentityMode = 'later' | 'outsider' | 'local' | 'custom';
 
 export const IDENTITY_OPTIONS: { value: IdentityMode; tag: string; name: string; description: string }[] = [
-  { value: 'later', tag: '默认', name: '进入后再决定', description: '先旁观。第一次需要你出场时，再填。' },
-  { value: 'outsider', tag: '', name: '外来者', description: '刚到这里，谁都不认识你。' },
-  { value: 'local', tag: '', name: '本地人', description: '你在这里长大，角色们认得你。' },
-  { value: 'custom', tag: '', name: '自己写', description: '用一句话描述你是谁。' },
+  { value: 'later', tag: '默认', name: '进入后再决定', description: '先不填写，待进入世界需要你出场时再设定。' },
+  { value: 'outsider', tag: '', name: '外来者', description: '刚来到这个世界，角色最初并不认识你。' },
+  { value: 'local', tag: '', name: '本地人', description: '原本就生活在这里，与部分角色已有交集。' },
+  { value: 'custom', tag: '', name: '自定义身份', description: '用简短描述定义你在这个世界中的角色。' },
 ];
 
-/** 时间流速的可选档位；用户也可以直接填数字。 */
+/** 时间流速的可选档位；用户也可以直接输入数字。 */
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 7, 12, 24];
 
+/** 自定义日历的空白结构起点（不含任何示例世界的纪年或节日）。 */
 export const DEFAULT_MONTHS: { name: string; days: number }[] = [
-  { name: '惊雨', days: 36 },
-  { name: '梅雨', days: 36 },
-  { name: '长潮', days: 37 },
-  { name: '溽暑', days: 36 },
-  { name: '落鹤', days: 37 },
-  { name: '白露', days: 36 },
-  { name: '寒汀', days: 36 },
-  { name: '雪渡', days: 37 },
-  { name: '冬藏', days: 37 },
-  { name: '启蛰', days: 37 },
-];
-
-export const DEFAULT_WEEK = ['潮日', '汐日', '渡日', '鹤日', '灯日', '歇日'];
-
-export const DEFAULT_SPECIAL_DAYS = [
-  { name: '开渡节', month: 0, day: 1 },
-  { name: '落鹤日', month: 4, day: 1 },
-  { name: '灯夜', month: 6, day: 15 },
-];
-
-export const GREGORIAN_MONTHS = [
   { name: '一月', days: 31 },
   { name: '二月', days: 28 },
   { name: '三月', days: 31 },
@@ -152,9 +123,11 @@ export const GREGORIAN_MONTHS = [
   { name: '十二月', days: 31 },
 ];
 
-export const GREGORIAN_WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export const DEFAULT_WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-/** 世界创建的步骤流：两个方向从第二步起就不同。 */
+export const DEFAULT_SPECIAL_DAYS: { name: string; month: number; day: number }[] = [];
+
+/** 世界创建的步骤流：两个方向从第一步开始按顺序展开。 */
 export function flowFor(mode: WorldGenerationMode): SectionKey[] {
   return mode === 'world-to-characters'
     ? ['world', 'time', 'cast', 'self', 'result']
@@ -162,16 +135,16 @@ export function flowFor(mode: WorldGenerationMode): SectionKey[] {
 }
 
 export const SECTION_META: Record<SectionKey, { rail: string; name: string; latin: string; optional?: string }> = {
-  entry: { rail: '起点', name: '新的世界', latin: 'A New World' },
-  world: { rail: '世界', name: '世界设定', latin: 'The Setting' },
-  time: { rail: '时间', name: '世界时间', latin: 'The Calendar' },
-  cast: { rail: '角色', name: '角色候选', latin: 'The Cast' },
-  seeds: { rail: '种子', name: '种子角色', latin: 'The Seeds' },
+  entry: { rail: '起点', name: '创造世界', latin: 'A New World' },
+  world: { rail: '世界', name: '世界观设定', latin: 'The Setting' },
+  time: { rail: '时间', name: '时间引擎', latin: 'The Calendar' },
+  cast: { rail: '角色', name: '候选角色', latin: 'The Cast' },
+  seeds: { rail: '角色', name: '种子角色', latin: 'The Seeds' },
   self: { rail: '身份', name: '你的身份', latin: 'Who You Are', optional: '可稍后' },
-  result: { rail: '生成', name: '生成预览', latin: 'The Proof' },
+  result: { rail: '预览', name: '草案预览', latin: 'The Proof' },
 };
 
-/** 每一步要做什么、用户要提供什么、AI 会生成什么。两个方向的措辞不同。 */
+/** 每一步的任务说明与输入输出边界。 */
 export function briefFor(
   section: SectionKey,
   mode: WorldGenerationMode,
@@ -180,69 +153,72 @@ export function briefFor(
   switch (section) {
     case 'entry':
       return {
-        task: '选一个起点',
+        task: '选择创造方向',
         note: worldFirst
-          ? '先写世界，AI 再提出住在这里的人。'
-          : '先放入角色，世界会从他们之间的关系里长出来。',
+          ? '先写下故事的世界观背景，再整理时间与候选角色。'
+          : '先填写一位或几位角色卡，再调用 API 从角色出发创造世界。',
         state: '待选择',
-        need: ['一个方向', '之后随时可以换'],
-        ai: [worldFirst ? '世界补全后提出候选角色' : '从角色推断出整个世界', ''],
+        need: ['选择一种创造方向', '方向随时可返回切换'],
+        ai: [
+          worldFirst ? '按世界观梳理候选角色草案' : '根据种子角色调用 API 生成世界草案',
+          '生成结果均可逐项编辑',
+        ],
       };
     case 'world':
       return worldFirst
         ? {
-            task: '写一句背景，或逐项决定 AI 的提议',
-            note: 'AI 提议要你点「采用」才会写进世界。',
-            state: '可继续',
-            need: ['至少一句背景', '其余三项都可以空着'],
-            ai: ['补全空着的项', '提议特殊指导与地点，等你确认'],
+            task: '填写故事的世界观背景',
+            note: '规则世界书、年代信息和地点均可留空；世界书采用关键词触发，避免全量塞入上下文。',
+            state: '填写中',
+            need: ['故事的世界观背景（必填）', '规则世界书、年代、地点均为选填'],
+            ai: ['保存为共享世界背景，不混入角色私有记忆', '世界书仅按关键词命中时注入'],
           }
         : {
-            task: '检查 AI 从种子角色推断出的世界',
-            note: 'AI 已经按你的种子角色提出了每一项，采用或改写都行。',
-            state: '可继续',
-            need: ['可以什么都不写'],
-            ai: ['从种子角色推断四项设定', '每一项都等你采用或改写'],
+            task: '审阅并二次修改 API 生成的世界',
+            note: '以下内容由 API 根据你的种子角色生成。你可以直接改写任何字段，或重新调用 API 生成。',
+            state: '可修改',
+            need: ['检查生成结果并按需改写', '确认前不会写入正式世界'],
+            ai: ['已从种子角色推导出世界观与规则世界书', '你修改过的内容会标记为已编辑'],
           };
     case 'time':
       return {
-        task: '设定这个世界的时间引擎',
-        note: '纪年、月份、特殊日和流速都由你决定，也可以直接沿用现实日历。',
+        task: '配置世界时间引擎',
+        note: '可与现实同步、建立完全自定义的纪年与日历，或仅在你进入时流逝；底层绝对刻度与日历显示分离。',
         state: '可继续',
-        need: ['想用的纪年与月份', '或者直接沿用现实日历'],
-        ai: ['日历命名与特殊日', '默认流速与闰期'],
+        need: ['选择时间运行模式', '自定义日历细节全部可选'],
+        ai: ['进入世界后仍可调整日历显示规则', '修改月份名不会打乱既有事件顺序'],
       };
     case 'cast':
       return {
-        task: '选择、编辑或换掉候选角色',
-        note: '候选是按你写下的内容推出来的草稿，选入之后才算正式加入。',
+        task: '挑选、编辑或补充候选角色',
+        note: '候选角色采用精简角色卡结构；仅被选入的角色才会进入草案预览。',
         state: '可继续',
-        need: ['挑选、编辑或换掉候选', '也可以自己加一位'],
-        ai: ['依据你的世界补全角色资料', '提出角色之间的关系'],
+        need: ['勾选要保留的角色，或自行添加', '每张卡片均可直接编辑'],
+        ai: ['仅作为待确认草案展示', '不会自动写入角色私有记忆'],
       };
     case 'seeds':
       return {
-        task: '放进一位或几位角色',
-        note: '只填姓名也能继续，空着的资料由 AI 结合其他种子补全。',
-        state: '可继续',
-        need: ['至少一位角色的姓名', '其余资料都可以留空'],
-        ai: ['补全空着的资料', '从角色之间长出世界'],
+        task: '填写种子角色卡',
+        note: '填写完成后点击下一步，将调用你在设置中配置的 API，以这些角色为起点创造世界。',
+        state: '待填写',
+        need: ['至少填写一位角色的姓名', '图片、外貌词、身份背景、补充与关系均可按需填写'],
+        ai: ['下一步将调用 API 创造世界观、世界书与可选地点', '生成结果支持二次修改'],
       };
     case 'self':
       return {
-        task: '决定你是谁，或者先跳过',
-        note: '身份留空时，第一次需要你出场的地方会再问你一次。',
+        task: '设定你的世界身份（可跳过）',
+        note: '每个世界拥有独立身份；你可以现在写好，也可以留到进入世界后再决定。',
         state: '可跳过',
-        need: ['你是谁——或者先跳过'],
-        ai: ['身份未定时，第一次需要你出场再问你', ''],
+        need: ['选择身份方式，或保持默认稍后决定'],
+        ai: ['该身份仅属于当前世界，不跨世界共享'],
       };
     default:
       return {
-        task: '逐项确认，然后进入世界',
-        note: '标着「影响运行」的设定会改变对话走向，进入前需要确认。',
+        task: '逐项核对世界草案',
+        note: '当前页面只到草案预览为止，不会写入正式世界数据库。',
         state: '待确认',
-        need: ['逐项确认，或返回改输入'],
-        ai: ['标出补全的内容', '找出彼此冲突的设定'],
+        need: ['核对各项设定，或返回任意一步修改'],
+        ai: ['清晰标注用户输入、API 生成与用户修改'],
       };
   }
 }

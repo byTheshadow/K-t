@@ -1,6 +1,9 @@
 import type { DraftSource, WorldGenerationMode } from './worldGeneration';
 import {
-  CHARACTER_DRAFT_PLACEHOLDER,
+  blankCharacter,
+  DEFAULT_MONTHS,
+  DEFAULT_WEEK,
+  FIELD_DEFS,
   type CharacterDraft,
   type FieldKey,
   type IdentityMode,
@@ -8,8 +11,7 @@ import {
   type SectionKey,
   type TextKey,
 } from './worldCreationContent';
-import { DEFAULT_MONTHS, DEFAULT_SPECIAL_DAYS, DEFAULT_WEEK, FIELD_DEFS } from './worldCreationContent';
-import type { CalendarDraft } from './worldCalendar';
+import { formatEraYear, type CalendarDraft } from './worldCalendar';
 
 export type IdentityDraft = { mode: IdentityMode; name: string; note: string; knows: string[] };
 
@@ -45,6 +47,9 @@ export type ResultDraft = {
 
 export type ListItem = { id: string; text: string; ai: boolean };
 
+/** 一条规则世界书：仅在对话命中关键词时进入上下文。 */
+export type LoreEntry = { id: string; keys: string[]; content: string; ai: boolean };
+
 export type Draft = {
   mode: WorldGenerationMode;
   step: number;
@@ -52,56 +57,50 @@ export type Draft = {
   seed: string;
   text: Record<TextKey, string>;
   lists: Record<ListKey, ListItem[]>;
+  lore: LoreEntry[];
   source: Record<FieldKey, DraftSource>;
-  proposals: Partial<Record<FieldKey, number>>;
-  autoProposedWorld: boolean;
   calendar: CalendarDraft;
   candidates: CharacterDraft[];
   selected: string[];
   seeds: CharacterDraft[];
   seedIndex: number;
   identity: IdentityDraft;
-  preferences: string[];
-  taboo: string[];
   worldName: string;
   result: ResultDraft | null;
 };
 
 export type Patch = (updater: (draft: Draft) => Draft) => void;
 
-export const DEFAULT_WORLD_NAME = '纸鹤渡';
+export const DEFAULT_WORLD_NAME = '';
 
 export function createDraft(): Draft {
   return {
-    mode: 'characters-to-world',
+    mode: 'world-to-characters',
     step: -1,
     reach: 0,
     seed: '',
     text: { bg: '', era: '' },
-    lists: { guide: [], place: [] },
+    lists: { place: [] },
+    lore: [],
     source: { bg: 'user', guide: 'user', era: 'user', place: 'user' },
-    proposals: {},
-    autoProposedWorld: false,
     calendar: {
-      mode: 'custom',
-      era: '雨历',
-      year: 47,
+      mode: 'sync',
+      era: '',
+      year: 1,
       origin: '',
       months: DEFAULT_MONTHS.map((month) => ({ ...month })),
       week: [...DEFAULT_WEEK],
-      specialDays: DEFAULT_SPECIAL_DAYS.map((day) => ({ ...day })),
-      leap: { on: true, every: 4, days: 15, name: '空月' },
-      speed: 2,
+      specialDays: [],
+      leap: { on: false, every: 4, days: 1, name: '' },
+      speed: 1,
       pause: false,
-      anchor: { month: 1, day: 9 },
+      anchor: { month: 0, day: 1 },
     },
     candidates: [],
     selected: [],
-    seeds: [{ ...CHARACTER_DRAFT_PLACEHOLDER, id: 'seed-1', name: '' }],
+    seeds: [blankCharacter('seed-1')],
     seedIndex: 0,
     identity: { mode: 'later', name: '', note: '', knows: [] },
-    preferences: [],
-    taboo: [],
     worldName: DEFAULT_WORLD_NAME,
     result: null,
   };
@@ -111,21 +110,30 @@ export function fieldLabel(key: FieldKey): string {
   return FIELD_DEFS.find((field) => field.key === key)?.name ?? key;
 }
 
-/** 这个世界填了几项（共四项）。 */
+/** 世界设定 4 项里已填写的数量。 */
 export function filledCount(draft: Draft): number {
   let count = 0;
   if (draft.text.bg.trim()) count += 1;
+  if (draft.lore.some((entry) => entry.content.trim())) count += 1;
   if (draft.text.era.trim()) count += 1;
-  if (draft.lists.guide.length) count += 1;
-  if (draft.lists.place.length) count += 1;
+  if (draft.lists.place.length > 0) count += 1;
   return count;
 }
 
-function listText(draft: Draft, key: ListKey): string[] {
+export function listText(draft: Draft, key: ListKey): string[] {
   return draft.lists[key].map((item) => item.text);
 }
 
-/** 生成预览：把草案拆成可逐项确认的条目，并找出彼此冲突的设定。 */
+function summarizeCharacter(character: CharacterDraft): string[] {
+  const lines: string[] = [];
+  if (character.appearance.trim()) lines.push(`外貌词：${character.appearance.trim()}`);
+  if (character.background.trim()) lines.push(`身份背景：${character.background.trim()}`);
+  if (character.notes.trim()) lines.push(`其他补充：${character.notes.trim()}`);
+  if (character.portraitUrl) lines.push('已添加本地头像预览');
+  return lines.length > 0 ? lines : ['仅填写了姓名，其余资料留空'];
+}
+
+/** 组装草案预览：把各项拆成可逐条确认的条目，并检查可能影响运行的项。 */
 export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft {
   const world: ResultItem[] = [];
   const time: ResultItem[] = [];
@@ -137,45 +145,72 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
 
   for (const definition of FIELD_DEFS) {
     const key = definition.key;
-    if (definition.kind === 'list') {
-      const list = draft.lists[key as ListKey];
+    if (definition.kind === 'lore') {
+      const valid = draft.lore.filter((entry) => entry.content.trim());
+      const hasAi = valid.some((entry) => entry.ai);
       world.push({
         id: nextId(),
         label: definition.name,
-        value: list.length > 0 ? list.map((item) => item.text) : [definition.examples[0]],
-        ai: list.length === 0 || list.some((item) => item.ai),
-        runs: true,
-        accepted: list.length > 0 && list.every((item) => !item.ai),
-        note: list.length === 0 ? 'AI 依据现有设定补全，需要你确认' : '',
+        value:
+          valid.length > 0
+            ? valid.map((entry) => `${entry.keys.join('、') || '未设关键词'}：${entry.content.trim()}`)
+            : ['未填写'],
+        ai: hasAi,
+        runs: valid.length > 0,
+        accepted: !hasAi,
+        note: valid.length > 0 ? '按关键词命中注入上下文，不全量注入' : '选填，可留空',
+      });
+    } else if (definition.kind === 'list') {
+      const list = draft.lists[key as ListKey];
+      const hasAi = list.some((item) => item.ai);
+      world.push({
+        id: nextId(),
+        label: definition.name,
+        value: list.length > 0 ? list.map((item) => item.text) : ['未填写'],
+        ai: hasAi,
+        runs: false,
+        accepted: !hasAi,
+        note: list.length === 0 ? '选填，可留空' : hasAi ? '来自 API 生成，可继续编辑' : '',
       });
     } else {
       const value = draft.text[key as TextKey];
       const filled = value.trim().length > 0;
+      const isAi = filled && draft.source[key] === 'system';
       world.push({
         id: nextId(),
         label: definition.name,
-        value: [filled ? value : definition.examples[0]],
-        ai: !filled || draft.source[key] === 'system',
+        value: [filled ? value.trim() : '未填写'],
+        ai: isAi,
         runs: definition.required === true,
-        accepted: filled && draft.source[key] !== 'system',
-        note: !filled ? 'AI 依据现有设定补全，需要你确认' : draft.source[key] === 'system' ? '来自 AI 提议' : '',
+        accepted: !isAi,
+        note: !filled
+          ? definition.required
+            ? '世界观背景仍为空'
+            : '选填，可留空'
+          : isAi
+            ? '来自 API 生成，可二次修改'
+            : draft.source[key] === 'edited'
+              ? '已手动修改'
+              : '',
       });
     }
   }
 
   const sync = calendar.mode === 'sync';
   const yearDays = calendar.months.reduce((total, month) => total + month.days, 0);
+  const eraTitle = calendar.era.trim() || '自定义纪年';
+
   time.push({
     id: nextId(),
     label: '纪年与月份',
-    value: [sync ? '沿用现实日历' : `${calendar.era}，一年 ${calendar.months.length} 个月共 ${yearDays} 天`],
+    value: [sync ? '与现实日历同步' : `${eraTitle}，一年 ${calendar.months.length} 个月共 ${yearDays} 天`],
     ai: false,
     runs: true,
     accepted: true,
   });
   time.push({
     id: nextId(),
-    label: '星期',
+    label: '星期结构',
     value: [sync ? '跟随现实星期' : `每周 ${calendar.week.length} 天：${calendar.week.join('、')}`],
     ai: false,
     runs: false,
@@ -186,11 +221,11 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
     label: '特殊日',
     value:
       calendar.specialDays.length > 0
-        ? calendar.specialDays.map((day) => `${day.name}｜第 ${day.month + 1} 个月 ${day.day} 日`)
-        : ['还没有特殊日'],
-    ai: calendar.specialDays.length === 0,
+        ? calendar.specialDays.map((day) => `${day.name || '未命名特殊日'}｜第 ${day.month + 1} 个月 ${day.day} 日`)
+        : ['未设置'],
+    ai: false,
     runs: false,
-    accepted: calendar.specialDays.length > 0,
+    accepted: true,
   });
   time.push({
     id: nextId(),
@@ -199,8 +234,8 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
       sync
         ? '与现实同步，流速 ×1'
         : calendar.mode === 'free'
-          ? '只在你进入时计时，离开即暂停'
-          : `现实今天 = ${calendar.era} ${calendar.year} 年 ${calendar.anchor.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
+          ? '仅在进入世界时计时，离开即暂停'
+          : `现实今天对应 ${formatEraYear(calendar.era, calendar.year)} ${calendar.anchor.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
     ],
     ai: false,
     runs: true,
@@ -213,36 +248,24 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
       if (!character) continue;
       cast.push({
         id: nextId(),
-        label: character.name,
-        value: [
-          character.role || '身份待补全',
-          `外观：${character.look || '待补全'}`,
-          `性格：${character.traits.join('、') || '待补全'}`,
-          `表达方式：${character.voice || '待补全'}${character.line ? ` ${character.line}` : ''}`,
-          `目标：${character.goal || '待补全'}`,
-        ],
+        label: character.name || '未命名角色',
+        value: summarizeCharacter(character),
         ai: true,
         runs: false,
         accepted: true,
-        note: '按你写下的世界推出，仍需 AI 补全细节',
+        note: '当前为本地候选草案，可在确认前继续编辑',
       });
     }
   } else {
     for (const seed of draft.seeds.filter((item) => item.name.trim())) {
       cast.push({
         id: nextId(),
-        label: seed.name,
-        value: [
-          seed.role || '身份未定',
-          `外观：${seed.look || '待补全'}`,
-          `性格：${seed.traits.join('、') || '待补全'}`,
-          `表达方式：${seed.voice || '待补全'}${seed.line ? ` ${seed.line}` : ''}`,
-          `目标：${seed.goal || '待补全'}`,
-        ],
+        label: seed.name.trim(),
+        value: summarizeCharacter(seed),
         ai: false,
         runs: false,
         accepted: true,
-        note: '你提供的种子角色',
+        note: '用户填写的种子角色',
       });
     }
   }
@@ -251,15 +274,14 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
     for (const relation of seed.relations) {
       if (!relation.to) continue;
       const target = draft.seeds.find((item) => item.id === relation.to);
-      const source = draft.seeds.find((item) => item.id === seed.id);
-      if (!target || !source || !source.name.trim()) continue;
+      if (!target || !seed.name.trim()) continue;
       rel.push({
         id: nextId(),
-        label: `${source.name} — ${target.name || '未命名'}`,
-        value: [relation.label || '有关'],
+        label: `${seed.name.trim()} — ${target.name.trim() || '未命名'}`,
+        value: [relation.label.trim() || '已建立关联'],
         ai: false,
-        runs: true,
-        accepted: false,
+        runs: false,
+        accepted: true,
       });
     }
   }
@@ -273,11 +295,11 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         if (!target) continue;
         rel.push({
           id: nextId(),
-          label: `${character.name} — ${target.name}`,
-          value: [relation.label || '有关'],
+          label: `${character.name || '未命名'} — ${target.name || '未命名'}`,
+          value: [relation.label.trim() || '已建立关联'],
           ai: false,
-          runs: true,
-          accepted: false,
+          runs: false,
+          accepted: true,
         });
       }
     }
@@ -285,55 +307,52 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
 
   self.push({
     id: nextId(),
-    label: '你的身份',
+    label: '你的世界身份',
     value: [
       draft.identity.mode === 'later'
         ? '进入后再决定'
-        : `${draft.identity.mode === 'outsider' ? '外来者' : draft.identity.mode === 'local' ? '本地人' : draft.identity.name || '自己写'}${
-            draft.identity.name ? `，称呼「${draft.identity.name}」` : ''
+        : `${
+            draft.identity.mode === 'outsider'
+              ? '外来者'
+              : draft.identity.mode === 'local'
+                ? '本地人'
+                : '自定义身份'
+          }${draft.identity.name.trim() ? `，称呼「${draft.identity.name.trim()}」` : ''}${
+            draft.identity.note.trim() ? `（${draft.identity.note.trim()}）` : ''
           }`,
     ],
     ai: false,
     runs: false,
     accepted: true,
-    note: draft.identity.mode === 'later' ? '第一次需要你出场时，会出现身份卡' : '',
+    note: draft.identity.mode === 'later' ? '进入世界后再补充，不阻塞当前创建' : '',
   });
 
   const conflicts: ResultConflict[] = [];
   if (draft.text.bg.trim().length === 0) {
     conflicts.push({
-      id: 'cf0',
-      title: '还没有世界背景',
-      body: '背景是必填项：没有它，地点、时代和角色都没有可以依附的地面。可以先用 AI 的提议。',
-      options: ['采用 AI 提议的背景', '回去自己写一句'],
+      id: 'cf-bg',
+      title: '故事的世界观背景仍为空',
+      body: '当前尚未填写世界观背景。建议返回世界设定步骤补充，或在角色生成世界模式下调用 API 生成。',
+      options: ['稍后返回世界设定补充', '先仅保留当前空白草案预览'],
       pick: -1,
     });
   }
-  if (draft.lists.place.length === 0) {
+  if (calendar.mode === 'custom' && calendar.speed > 1 && yearDays > 0) {
     conflicts.push({
-      id: 'cf1',
-      title: '还没有任何地点',
-      body: '正文里一旦需要场景，AI 就只能现场编一个。建议至少给一个公共场所和一个私密角落。',
-      options: ['采用 AI 提议的地点', '让 AI 在故事里按需生成'],
-      pick: -1,
-    });
-  }
-  if (calendar.mode === 'custom' && calendar.speed > 1) {
-    conflicts.push({
-      id: 'cf2',
-      title: '流速与日常节奏',
-      body: `流速 ×${calendar.speed} 时，现实大约 ${Math.round(yearDays / calendar.speed)} 天就过完世界的一年；你离开一周，世界已经过去 ${7 * calendar.speed} 天。`,
-      options: [`保留 ×${calendar.speed}`, '改为 ×1，和现实一样快', `保留 ×${calendar.speed}，但你离开时世界暂停`],
+      id: 'cf-speed',
+      title: '时间流速高于现实',
+      body: `当前流速为 ×${calendar.speed}：现实约 ${Math.max(1, Math.round(yearDays / calendar.speed))} 天对应世界一年；离开 7 天时，世界将经过 ${Math.round(7 * calendar.speed)} 天。`,
+      options: [`保留流速 ×${calendar.speed}`, '调整说明：之后改回 ×1', '保持当前流速并在离开时暂停'],
       pick: -1,
     });
   }
 
   return {
     tab: 'ov',
-    view: 'generating',
-    progress: 0,
+    view: 'preview',
+    progress: 100,
     log: [],
-    ready: [],
+    ready: ['ov', 'world', 'time', 'cast', 'rel', 'self', 'cf'],
     items: { world, time, cast, rel, self },
     conflicts,
   };
@@ -344,5 +363,3 @@ export function stepKeys(mode: WorldGenerationMode): SectionKey[] {
     ? ['world', 'time', 'cast', 'self', 'result']
     : ['seeds', 'world', 'time', 'self', 'result'];
 }
-
-export { listText };

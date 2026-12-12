@@ -1,138 +1,261 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { FIELD_DEFS, LIST_KEYS, type FieldKey, type ListKey, type TextKey } from './worldCreationContent';
-import type { Draft, ListItem, Patch } from './worldDraft';
-import { proposalVariants, seedNames } from './worldDerive';
+import {
+  FIELD_DEFS,
+  LIST_KEYS,
+  type FieldKey,
+  type ListKey,
+  type TextKey,
+} from './worldCreationContent';
+import type { Draft, ListItem, LoreEntry, Patch } from './worldDraft';
+import { seedNames } from './worldDerive';
+import { SvgIcon } from '../../components/SvgIcon';
 
 const rise = (order: number) => ({ '--i': order } as CSSProperties);
 
-const SOURCE_TEXT: Record<string, string> = { user: '用户输入', system: 'AI 补全', edited: '用户修改' };
+const SOURCE_TEXT: Record<string, string> = { user: '用户输入', system: 'API 生成', edited: '已修改' };
+
+export type WorldApiState = {
+  status: 'idle' | 'loading' | 'success' | 'error';
+  error: string;
+  endpointInfo: string;
+};
 
 function isListKey(key: FieldKey): key is ListKey {
   return (LIST_KEYS as readonly string[]).includes(key);
 }
 
+function parseKeywords(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,，、;\n\s]+/)
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
 function fieldStatus(draft: Draft, key: FieldKey) {
-  const filled = isListKey(key)
-    ? draft.lists[key].length > 0
-    : draft.text[key as TextKey].trim().length > 0;
+  if (key === 'guide') {
+    const count = draft.lore.filter((entry) => entry.content.trim().length > 0).length;
+    if (count === 0) return { className: 'st', text: '选填' };
+    if (draft.source.guide === 'system' && draft.lore.some((entry) => entry.ai)) {
+      return { className: 'st is-ai', text: `API · ${count}` };
+    }
+    return { className: 'st is-filled', text: `${count} 条` };
+  }
+
+  if (isListKey(key)) {
+    const count = draft.lists[key].length;
+    if (count === 0) return { className: 'st', text: '选填' };
+    if (draft.source[key] === 'system' && draft.lists[key].some((item) => item.ai)) {
+      return { className: 'st is-ai', text: `API · ${count}` };
+    }
+    return { className: 'st is-filled', text: `${count} 处` };
+  }
+
+  const filled = draft.text[key as TextKey].trim().length > 0;
   const required = key === 'bg';
-  if (!filled) return required ? { className: 'st is-required', text: '必填' } : { className: 'st', text: '可空' };
+  if (!filled) {
+    return required ? { className: 'st is-required', text: '必填' } : { className: 'st', text: '选填' };
+  }
   return draft.source[key] === 'system'
-    ? { className: 'st is-ai', text: 'AI' }
+    ? { className: 'st is-ai', text: 'API' }
     : { className: 'st is-filled', text: '已填' };
 }
 
 export function WorldSection({
   draft,
   patch,
-  busy,
-  onRegenerate,
+  apiState,
+  onGenerateFromSeeds,
+  onCancelApi,
+  onOpenSettings,
 }: {
   draft: Draft;
   patch: Patch;
-  busy: boolean;
-  onRegenerate: (key: FieldKey) => void;
+  apiState: WorldApiState;
+  onGenerateFromSeeds: () => void;
+  onCancelApi: () => void;
+  onOpenSettings: () => void;
 }) {
   const [active, setActive] = useState<FieldKey>('bg');
   const [listInput, setListInput] = useState('');
+  const [loreKeyInput, setLoreKeyInput] = useState('');
+  const [loreContentInput, setLoreContentInput] = useState('');
 
   const definition = FIELD_DEFS.find((field) => field.key === active) ?? FIELD_DEFS[0];
-  const listMode = isListKey(active);
-  const variants = proposalVariants(active, draft);
-  const variantIndex = (draft.proposals[active] ?? 0) % Math.max(1, variants.length);
-  const proposal = variants[variantIndex] ?? '';
-  const proposalOpen = draft.proposals[active] !== undefined;
+  const listMode = definition.kind === 'list';
+  const loreMode = definition.kind === 'lore';
   const seeds = seedNames(draft);
+  const isCharFirst = draft.mode === 'characters-to-world';
 
-  function writeField(key: FieldKey, value: string) {
+  function writeText(key: TextKey, value: string) {
     patch((current) => ({
       ...current,
-      source: { ...current.source, [key]: 'edited' },
-      text: isListKey(key) ? current.text : { ...current.text, [key as TextKey]: value },
+      source: {
+        ...current.source,
+        [key]: current.source[key] === 'system' ? 'edited' : 'user',
+      },
+      text: { ...current.text, [key]: value },
     }));
   }
 
-  function setText(value: string) {
-    if (listMode) return;
-    writeField(active, value);
-  }
-
   function setList(next: ListItem[]) {
-    if (!listMode) return;
     patch((current) => ({
       ...current,
       lists: { ...current.lists, [active as ListKey]: next },
-      source: { ...current.source, [active]: 'edited' },
+      source: {
+        ...current.source,
+        [active]: current.source[active] === 'system' ? 'edited' : 'user',
+      },
     }));
   }
 
   function addListItem(value: string) {
-    if (!listMode) return;
     const text = value.trim();
     if (!text) return;
     setList([...draft.lists[active as ListKey], { id: `${active}-${Date.now()}`, text, ai: false }]);
     setListInput('');
   }
 
-  function adoptProposal() {
-    if (listMode) {
-      const values = (Array.isArray(proposal) ? proposal : [proposal]).filter((item) => item.trim());
-      patch((current) => ({
-        ...current,
-        lists: {
-          ...current.lists,
-          [active as ListKey]: values.map((text, index) => ({
-            id: `${active}-ai-${index}-${Date.now()}`,
-            text,
-            ai: true,
-          })),
-        },
-        source: { ...current.source, [active]: 'system' },
-        proposals: { ...current.proposals, [active]: undefined },
-      }));
-      return;
-    }
+  function updateLore(next: LoreEntry[]) {
     patch((current) => ({
       ...current,
-      text: { ...current.text, [active as TextKey]: Array.isArray(proposal) ? proposal.join(' ') : proposal },
-      source: { ...current.source, [active]: 'system' },
-      proposals: { ...current.proposals, [active]: undefined },
+      lore: next,
+      source: {
+        ...current.source,
+        guide: current.source.guide === 'system' ? 'edited' : 'user',
+      },
     }));
   }
 
-  function cycleProposal() {
-    patch((current) => ({
-      ...current,
-      proposals: { ...current.proposals, [active]: (current.proposals[active] ?? 0) + 1 },
-    }));
+  function addLoreEntry() {
+    const content = loreContentInput.trim();
+    if (!content) return;
+    const keys = parseKeywords(loreKeyInput);
+    updateLore([
+      ...draft.lore,
+      {
+        id: `lore-${Date.now()}`,
+        keys,
+        content,
+        ai: false,
+      },
+    ]);
+    setLoreKeyInput('');
+    setLoreContentInput('');
   }
 
-  function dropProposal() {
-    patch((current) => ({ ...current, proposals: { ...current.proposals, [active]: undefined } }));
+  function editLoreEntry(id: string, updater: (entry: LoreEntry) => LoreEntry) {
+    updateLore(
+      draft.lore.map((entry) => (entry.id === id ? { ...updater(entry), ai: false } : entry)),
+    );
+  }
+
+  function removeLoreEntry(id: string) {
+    updateLore(draft.lore.filter((entry) => entry.id !== id));
+  }
+
+  if (isCharFirst && apiState.status === 'loading') {
+    return (
+      <section className="wf-api-stage wf-rise" style={rise(0)} aria-live="polite">
+        <div className="wf-api-box">
+          <div className="wf-api-head">
+            <span className="wf-api-dot" aria-hidden="true" />
+            <span>API WORLD GENERATION</span>
+          </div>
+          <h2 className="wf-api-title">正在调用 API 创造世界</h2>
+          <p className="wf-api-copy">
+            正在将你填写的种子角色发送至设置页配置的 AI 接口，推演世界观背景、规则世界书与可选地点。生成完成后，每一项都支持你二次修改。
+          </p>
+          {seeds.length > 0 ? (
+            <div className="wf-chips">
+              {seeds.map((name) => (
+                <span className="wf-chip is-static" key={name}>
+                  {name}
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <div className="wf-api-scanbar" aria-hidden="true">
+            <i />
+          </div>
+          <div className="wf-api-actions">
+            <button type="button" className="wf-btn wf-btn-line" onClick={onCancelApi}>
+              取消本次调用
+            </button>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   const items = listMode ? draft.lists[active as ListKey] : [];
-  const textValue = listMode ? '' : draft.text[active as TextKey];
+  const textValue = !listMode && !loreMode ? draft.text[active as TextKey] : '';
 
   return (
     <>
       <p className="wf-lead wf-rise" style={rise(0)}>
-        {draft.mode === 'characters-to-world' ? (
+        {isCharFirst ? (
           <>
-            AI 已经从
-            <strong>{seeds.length > 0 ? seeds.join('、') : '你的种子角色'}</strong>
-            身上推断了下面这些设定。逐项看看：采用、改写，或者换一个。
+            以下世界草案由 <strong>{seeds.length > 0 ? seeds.join('、') : '你的种子角色'}</strong> 通过 API 生成。你可以直接修改任意条目，或重新调用 API 生成。
           </>
         ) : (
           <>
-            世界设定是后续 AI 生成时使用的<strong>共享世界背景</strong>。角色私有的记忆、世界书和知识库不会自动写入这里。
+            这里填写的内容是当前世界的<strong>共享世界观背景</strong>。规则世界书按关键词触发，年代与地点均为选填，不会强行占满上下文。
           </>
         )}
       </p>
 
-      <div className="wf-wgrid wf-rise" style={rise(1)}>
-        <nav className="wf-fnav" role="tablist" aria-label="设定项">
+      {isCharFirst ? (
+        <div className={'wf-api-banner wf-rise' + (apiState.status === 'error' ? ' is-error' : '')} style={rise(1)}>
+          <div className="wf-api-banner-text">
+            <b>
+              {apiState.status === 'error'
+                ? 'API 调用未完成'
+                : apiState.status === 'success'
+                  ? '已通过 API 生成世界草案'
+                  : '等待通过 API 生成世界草案'}
+            </b>
+            <p>
+              {apiState.status === 'error'
+                ? apiState.error
+                : apiState.status === 'success'
+                  ? `来源：${apiState.endpointInfo}。以下所有字段均可直接二次修改，确认前不会保存为正式世界。`
+                  : '点击下方按钮调用设置页配置的 AI 接口，以种子角色为起点生成世界。'}
+            </p>
+          </div>
+          <div className="wf-api-banner-actions">
+            <button type="button" className="wf-ai" onClick={onGenerateFromSeeds}>
+              <SvgIcon name="refresh" />
+              {apiState.status === 'success' ? '重新调用 API 生成' : '调用 API 创造世界'}
+            </button>
+            {apiState.status === 'error' ? (
+              <button type="button" className="wf-btn wf-btn-line" onClick={onOpenSettings}>
+                前往设置页配置 API
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="wf-name-row wf-rise" style={rise(1)}>
+        <label htmlFor="wf-world-name">
+          世界名称 <span className="wf-tag wf-tag-opt">选填，可稍后命名</span>
+        </label>
+        <input
+          id="wf-world-name"
+          className="wf-input"
+          value={draft.worldName}
+          placeholder="给这个世界起一个名字（可留空）"
+          onChange={(event) => patch((current) => ({ ...current, worldName: event.target.value }))}
+        />
+      </div>
+
+      <div className="wf-wgrid wf-rise" style={rise(2)}>
+        <nav className="wf-fnav" role="tablist" aria-label="世界设定项">
           {FIELD_DEFS.map((field, index) => {
             const status = fieldStatus(draft, field.key);
             return (
@@ -157,8 +280,7 @@ export function WorldSection({
           })}
         </nav>
 
-        <div className={'wf-ed' + (busy ? ' is-generating' : '')} role="tabpanel" id="wf-field-panel">
-          <span className="wf-scanwrap" aria-hidden="true" />
+        <div className="wf-ed" role="tabpanel" id="wf-field-panel">
           <div className="wf-ed-head">
             <span className="wf-ed-no">
               <span>
@@ -168,19 +290,116 @@ export function WorldSection({
               <i>{definition.latin}</i>
             </span>
             <span className="wf-ed-tags">
-              {definition.required ? <span className="wf-tag wf-tag-req">必填</span> : <span className="wf-tag wf-tag-opt">可留空</span>}
-              {definition.runs ? <span className="wf-tag wf-tag-run">影响世界运行</span> : null}
-              <span className={'wf-source is-' + draft.source[active]}>{SOURCE_TEXT[draft.source[active]]}</span>
+              {definition.required ? (
+                <span className="wf-tag wf-tag-req">必填</span>
+              ) : (
+                <span className="wf-tag wf-tag-opt">选填</span>
+              )}
+              {definition.runs ? <span className="wf-tag wf-tag-run">影响运行</span> : null}
+              <span className={'wf-source is-' + draft.source[active]}>
+                <i aria-hidden="true" />
+                {SOURCE_TEXT[draft.source[active]]}
+              </span>
             </span>
           </div>
 
           <h2 className="wf-q">{definition.question}</h2>
           <p className="wf-use">
-            <b>AI 会用它</b>
+            <b>上下文用法</b>
             {definition.use}
           </p>
 
-          {listMode ? (
+          {loreMode ? (
+            <div className="wf-lore">
+              <div className="wf-lore-list">
+                {draft.lore.length > 0 ? (
+                  draft.lore.map((entry, idx) => (
+                    <div className="wf-lore-card" key={entry.id}>
+                      <div className="wf-lore-card-head">
+                        <span className="wf-lore-no">ENTRY {String(idx + 1).padStart(2, '0')}</span>
+                        {entry.ai ? <span className="wf-tag wf-tag-ai">API 生成</span> : <span className="wf-tag">手动条目</span>}
+                        <button
+                          type="button"
+                          className="wf-item-x"
+                          aria-label="删除这条世界书"
+                          onClick={() => removeLoreEntry(entry.id)}
+                        >
+                          <SvgIcon name="close" />
+                        </button>
+                      </div>
+                      <label className="wf-lore-sublabel">
+                        <span>触发关键词</span>
+                        <input
+                          className="wf-input is-flat"
+                          value={entry.keys.join('、')}
+                          placeholder="用逗号、顿号或空格分隔"
+                          onChange={(event) =>
+                            editLoreEntry(entry.id, (item) => ({
+                              ...item,
+                              keys: parseKeywords(event.target.value),
+                            }))
+                          }
+                        />
+                      </label>
+                      <label className="wf-lore-sublabel">
+                        <span>具体规则 / 设定内容</span>
+                        <textarea
+                          className="wf-input"
+                          rows={2}
+                          value={entry.content}
+                          placeholder="写明当关键词被提及后生效的具体设定"
+                          onChange={(event) =>
+                            editLoreEntry(entry.id, (item) => ({
+                              ...item,
+                              content: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))
+                ) : (
+                  <p className="wf-items-empty">还没有规则世界书条目。这项选填，需要时可在下方按「关键词 + 具体内容」添加。</p>
+                )}
+              </div>
+
+              <div className="wf-lore-composer">
+                <div className="wf-fld">
+                  <label htmlFor="wf-lore-keys">触发关键词</label>
+                  <input
+                    id="wf-lore-keys"
+                    className="wf-input"
+                    value={loreKeyInput}
+                    placeholder={definition.placeholder}
+                    onChange={(event) => setLoreKeyInput(event.target.value)}
+                  />
+                </div>
+                <div className="wf-fld">
+                  <label htmlFor="wf-lore-content">具体内容</label>
+                  <textarea
+                    id="wf-lore-content"
+                    className="wf-input"
+                    rows={3}
+                    value={loreContentInput}
+                    placeholder="填写这条规则或设定的具体内容。仅在命中上述关键词时提供给 AI。"
+                    onChange={(event) => setLoreContentInput(event.target.value)}
+                  />
+                </div>
+                <div className="wf-field-act">
+                  <button
+                    type="button"
+                    className="wf-btn wf-btn-line"
+                    disabled={!loreContentInput.trim()}
+                    onClick={addLoreEntry}
+                  >
+                    <SvgIcon name="plus" />
+                    添加一条世界书
+                  </button>
+                  <small>不添加也可以直接进入下一步。</small>
+                </div>
+              </div>
+            </div>
+          ) : listMode ? (
             <>
               <div className="wf-items">
                 {items.length > 0 ? (
@@ -188,7 +407,7 @@ export function WorldSection({
                     <div className="wf-item" key={item.id}>
                       <p>
                         {item.text}
-                        {item.ai ? <span className="wf-tag wf-tag-ai">AI</span> : null}
+                        {item.ai ? <span className="wf-tag wf-tag-ai">API</span> : null}
                       </p>
                       <button
                         type="button"
@@ -196,12 +415,12 @@ export function WorldSection({
                         onClick={() => setList(items.filter((entry) => entry.id !== item.id))}
                         aria-label="删除"
                       >
-                        ×
+                        <SvgIcon name="close" />
                       </button>
                     </div>
                   ))
                 ) : (
-                  <p className="wf-items-empty">还没有内容。在下面写一条，或点一个示例。</p>
+                  <p className="wf-items-empty">还没有单独列出的地点。此项选填，可直接留空，或按需添加。</p>
                 )}
               </div>
               <div className="wf-addrow">
@@ -222,6 +441,7 @@ export function WorldSection({
                   }}
                 />
                 <button type="button" className="wf-btn wf-btn-line" onClick={() => addListItem(listInput)}>
+                  <SvgIcon name="plus" />
                   添加
                 </button>
               </div>
@@ -234,82 +454,19 @@ export function WorldSection({
               <textarea
                 id="wf-field-input"
                 className={'wf-big' + (definition.required ? ' is-required' : '')}
-                rows={4}
+                rows={5}
                 value={textValue}
                 placeholder={definition.placeholder}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => writeText(active as TextKey, event.target.value)}
               />
             </>
           )}
-
-          <div className="wf-egs">
-            <span>没有头绪？点一个{listMode ? '直接加入' : '填进去再改'}：</span>
-            {definition.examples.map((example) => (
-              <button
-                key={example}
-                type="button"
-                className="wf-chip wf-chip-eg"
-                onClick={() => {
-                  if (listMode) addListItem(example);
-                  else setText(example);
-                }}
-              >
-                {example}
-              </button>
-            ))}
-          </div>
 
           <ul className="wf-ftips">
             {definition.tips.map((tip) => (
               <li key={tip}>{tip}</li>
             ))}
           </ul>
-
-          <div className="wf-field-act">
-            <button
-              type="button"
-              className={'wf-ai' + (busy ? ' is-busy' : '')}
-              onClick={() => onRegenerate(active)}
-              disabled={busy}
-            >
-              {busy ? '正在生成…' : proposalOpen ? '再换一个提议' : '请 AI 根据已有设定提议'}
-            </button>
-          </div>
-
-          {proposalOpen ? (
-            <div className="wf-prop">
-              <div className="wf-prop-label">
-                <span>AI 提议</span>
-                <span>{definition.name}</span>
-                <span>
-                  {variantIndex + 1} / {variants.length}
-                </span>
-              </div>
-              <div className="wf-prop-body">
-                {Array.isArray(proposal) ? (
-                  <ul>
-                    {proposal.map((line, index) => (
-                      <li key={`${line}-${index}`}>{line}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>{proposal}</p>
-                )}
-              </div>
-              <p className="wf-prop-why">采用后才会写入世界，之后仍然可以改写。</p>
-              <div className="wf-prop-actions">
-                <button type="button" className="wf-btn wf-btn-line" onClick={adoptProposal}>
-                  {listMode ? '全部加入' : '采用'}
-                </button>
-                <button type="button" className="wf-btn wf-btn-line" onClick={cycleProposal}>
-                  换一个
-                </button>
-                <button type="button" className="wf-btn wf-btn-line" onClick={dropProposal}>
-                  不要
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
       </div>
     </>

@@ -28,7 +28,8 @@ export function ResultSection({ draft, patch }: { draft: Draft; patch: Patch }) 
   if (!result) return null;
 
   const pending = allItems(draft).filter((item) => item.ai && !item.accepted);
-  const blocking = pending.filter((item) => item.runs).length + result.conflicts.filter((conflict) => conflict.pick < 0).length;
+  const blocking =
+    pending.filter((item) => item.runs).length + result.conflicts.filter((conflict) => conflict.pick < 0).length;
   const written = allItems(draft).filter((item) => !item.ai).length;
   const confirmed = allItems(draft).filter((item) => item.ai && item.accepted).length;
 
@@ -45,9 +46,7 @@ export function ResultSection({ draft, patch }: { draft: Draft; patch: Patch }) 
           ...current.result,
           items: {
             ...current.result.items,
-            [group]: current.result.items[group].map((item) =>
-              item.id === id ? { ...item, accepted: true } : item,
-            ),
+            [group]: current.result.items[group].map((item) => (item.id === id ? { ...item, accepted: true } : item)),
           },
         },
       };
@@ -92,15 +91,19 @@ export function ResultSection({ draft, patch }: { draft: Draft; patch: Patch }) 
         <div className="wf-it-head">
           <b>{item.label}</b>
           <span className="wf-it-tags">
-            {item.ai ? <span className="wf-tag wf-tag-ai">{item.accepted ? 'AI 提议 · 已确认' : 'AI 提议'}</span> : <span className="wf-tag">你写的</span>}
+            {item.ai ? (
+              <span className="wf-tag wf-tag-ai">{item.accepted ? 'API 生成 · 已确认' : 'API 生成'}</span>
+            ) : (
+              <span className="wf-tag">用户输入</span>
+            )}
             {item.runs ? <span className="wf-tag wf-tag-run">影响运行</span> : null}
           </span>
         </div>
         <div className="wf-it-value">
           {item.value.length > 1 ? (
             <ul>
-              {item.value.map((line) => (
-                <li key={line}>{line}</li>
+              {item.value.map((line, index) => (
+                <li key={`${item.id}-${index}`}>{line}</li>
               ))}
             </ul>
           ) : (
@@ -111,7 +114,7 @@ export function ResultSection({ draft, patch }: { draft: Draft; patch: Patch }) 
         {pendingItem ? (
           <div className="wf-it-actions">
             <button type="button" className="wf-btn wf-btn-line" onClick={() => acceptItem(group, item.id)}>
-              确认
+              确认该项
             </button>
           </div>
         ) : null}
@@ -119,176 +122,152 @@ export function ResultSection({ draft, patch }: { draft: Draft; patch: Patch }) 
     );
   }
 
-  if (result.view === 'generating') {
-    return (
-      <>
-        <p className="wf-lead wf-rise" style={rise(0)}>
-          正在把你的输入写成一个世界。生成好的部分，可以先看。
-        </p>
-        <div className="wf-genwrap wf-rise" style={rise(1)}>
-          <div className="wf-genlog" aria-live="polite">
-            {result.log.map((line, index) => (
-              <span key={`${line}-${index}`} className={index < result.log.length - 1 ? 'is-done' : ''}>
-                — {line}
-              </span>
-            ))}
-          </div>
-          <div className="wf-pbar">
-            <i style={{ transform: `scaleX(${result.progress / 100})` }} />
-          </div>
-          <p className="wf-micro">
-            <span className="is-accent">生成中</span>
-            <span>{result.progress}%</span>
-          </p>
-          <div className="wf-ready">
-            {result.ready
-              .filter((tab) => tab !== 'ov' && tab !== 'cf')
-              .map((tab) => (
-                <button key={tab} type="button" className="wf-chip" onClick={() => setTab(tab)}>
-                  先看{TABS.find((item) => item.key === tab)?.label}
-                </button>
-              ))}
-          </div>
-        </div>
-      </>
-    );
-  }
+  const relEdges = (result.items.rel ?? [])
+    .map((item) => {
+      const [a, b] = item.label.split(' — ');
+      if (!a || !b) return null;
+      return { a, b, label: item.value[0] };
+    })
+    .filter((edge): edge is { a: string; b: string; label: string } => Boolean(edge));
 
   return (
-    <>
-      <div className="wf-res wf-rise" style={rise(0)}>
-        <nav className="wf-rnav" role="tablist" aria-label="生成结果分段">
-          {TABS.map((tab) => {
-            const ready = result.ready.includes(tab.key);
-            const count =
-              tab.key === 'cf'
-                ? blocking
-                : tab.key === 'ov'
-                  ? 0
-                  : result.items[tab.key as ItemGroup].filter((item) => item.ai && !item.accepted).length;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={result.tab === tab.key}
-                disabled={!ready}
-                onClick={() => setTab(tab.key)}
-              >
-                <span>{tab.label}</span>
-                <span className="wf-rnav-count">{ready ? (count > 0 ? count : '') : '生成中'}</span>
-              </button>
-            );
-          })}
-        </nav>
+    <div className="wf-res wf-rise" style={rise(0)}>
+      <nav className="wf-rnav" role="tablist" aria-label="草案预览分段">
+        {TABS.map((tab) => {
+          const count =
+            tab.key === 'cf'
+              ? blocking
+              : tab.key === 'ov'
+                ? 0
+                : result.items[tab.key as ItemGroup].filter((item) => item.ai && !item.accepted).length;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={result.tab === tab.key}
+              onClick={() => setTab(tab.key)}
+            >
+              <span>{tab.label}</span>
+              <span className="wf-rnav-count">{count > 0 ? count : ''}</span>
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="wf-rbody">
-          {result.tab === 'ov' ? (
-            <>
-              <div className="wf-ov">
-                <div className="wf-ov-title">
-                  <h3>{draft.worldName}</h3>
-                  <span>The Paper Crane Ferry</span>
-                  <p className="wf-lead">
-                    {draft.text.bg.trim() || '一座被雨季包围的水镇。邮局只收一种信：折成纸鹤、写着真名的信。'}
-                  </p>
-                </div>
+      <div className="wf-rbody">
+        {result.tab === 'ov' ? (
+          <>
+            <div className="wf-ov">
+              <div className="wf-ov-title">
+                <h3>{draft.worldName.trim() || '未命名世界'}</h3>
+                <span>{draft.mode === 'characters-to-world' ? 'Characters to World · Draft' : 'World to Characters · Draft'}</span>
+                <p className="wf-lead">{draft.text.bg.trim() || '尚未填写故事的世界观背景。'}</p>
               </div>
-              <div className="wf-stat">
-                <div>
-                  <b>{written}</b>
-                  <span>你写的</span>
-                </div>
-                <div>
-                  <b>{confirmed}</b>
-                  <span>AI 提议，已确认</span>
-                </div>
-                <div>
-                  <b>{pending.length}</b>
-                  <span>等你确认</span>
-                </div>
-                <div>
-                  <b>{result.conflicts.filter((conflict) => conflict.pick < 0).length}</b>
-                  <span>设定冲突</span>
-                </div>
+            </div>
+            <div className="wf-stat">
+              <div>
+                <b>{written}</b>
+                <span>用户输入</span>
               </div>
-              <p className="wf-lead wf-is-small">
-                从左侧逐段查看。标着「影响运行」的设定会改变对话和世界的走向，进入前需要确认；其余的可以进入后再改。
-              </p>
+              <div>
+                <b>{confirmed}</b>
+                <span>API 生成 · 已确认</span>
+              </div>
+              <div>
+                <b>{pending.length}</b>
+                <span>待你确认</span>
+              </div>
+              <div>
+                <b>{result.conflicts.filter((conflict) => conflict.pick < 0).length}</b>
+                <span>需留意项</span>
+              </div>
+            </div>
+            <p className="wf-lead wf-is-small">
+              当前仅展示草案预览，不会写入正式世界数据库。如需调整，可通过左侧步骤轨随时返回对应步骤修改。
+            </p>
+            {blocking > 0 ? (
               <div className="wf-ov-actions">
                 <button type="button" className="wf-btn wf-btn-line" onClick={() => setTab('cf')}>
-                  去确认 {blocking} 项
+                  查看 {blocking} 项待确认内容
                 </button>
               </div>
-            </>
-          ) : null}
+            ) : null}
+          </>
+        ) : null}
 
-          {result.tab === 'cf' ? (
-            <>
-              <div className="wf-sec-head">
-                <h2 className="wf-h2">
-                  待确认<i>Before you enter</i>
-                </h2>
-                {blocking > 0 ? <span className="wf-tag wf-tag-req">还有 {blocking} 项</span> : <span className="wf-tag">都确认好了</span>}
-              </div>
+        {result.tab === 'cf' ? (
+          <>
+            <div className="wf-sec-head">
+              <h2 className="wf-h2">
+                待确认<i>Before you enter</i>
+              </h2>
+              {blocking > 0 ? <span className="wf-tag wf-tag-req">还有 {blocking} 项</span> : <span className="wf-tag">已核对</span>}
+            </div>
 
-              {result.conflicts.map((conflict) => (
-                <div className={'wf-cf' + (conflict.pick >= 0 ? ' is-done' : '')} key={conflict.id}>
-                  <h4>{conflict.title}</h4>
-                  <p>{conflict.body}</p>
-                  <div className="wf-cf-opts">
-                    {conflict.options.map((option, index) => (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={conflict.pick === index}
-                        onClick={() => pickConflict(conflict.id, index)}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                  </div>
+            {result.conflicts.length === 0 && pending.filter((item) => item.runs).length === 0 ? (
+              <p className="wf-items-empty">当前没有待处理的冲突或必确认项。</p>
+            ) : null}
+
+            {result.conflicts.map((conflict) => (
+              <div className={'wf-cf' + (conflict.pick >= 0 ? ' is-done' : '')} key={conflict.id}>
+                <h4>{conflict.title}</h4>
+                <p>{conflict.body}</p>
+                <div className="wf-cf-opts">
+                  {conflict.options.map((option, index) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={conflict.pick === index}
+                      onClick={() => pickConflict(conflict.id, index)}
+                    >
+                      {option}
+                    </button>
+                  ))}
                 </div>
-              ))}
+              </div>
+            ))}
 
-              {pending
-                .filter((item) => item.runs)
-                .map((item) => {
-                  const group = ITEM_GROUPS.find((key) => result.items[key].some((entry) => entry.id === item.id));
-                  return group ? itemNode(group, item) : null;
-                })}
-            </>
-          ) : null}
+            {pending
+              .filter((item) => item.runs)
+              .map((item) => {
+                const group = ITEM_GROUPS.find((key) => result.items[key].some((entry) => entry.id === item.id));
+                return group ? itemNode(group, item) : null;
+              })}
+          </>
+        ) : null}
 
-          {ITEM_GROUPS.includes(result.tab as ItemGroup) ? (
-            <>
-              <div className="wf-sec-head">
-                <h2 className="wf-h2">
-                  {TABS.find((tab) => tab.key === result.tab)?.label}
-                  <i>{(result.items[result.tab as ItemGroup] ?? []).length} 项</i>
-                </h2>
+        {ITEM_GROUPS.includes(result.tab as ItemGroup) ? (
+          <>
+            <div className="wf-sec-head">
+              <h2 className="wf-h2">
+                {TABS.find((tab) => tab.key === result.tab)?.label}
+                <i>{(result.items[result.tab as ItemGroup] ?? []).length} 项</i>
+              </h2>
+              {result.items[result.tab as ItemGroup].some((item) => item.ai && !item.accepted) ? (
                 <button type="button" className="wf-ai" onClick={() => acceptSection(result.tab as ItemGroup)}>
                   本节全部确认
                 </button>
-              </div>
-              {result.tab === 'rel' ? (
-                <RedThreadGraph
-                  nodes={Array.from(
-                    new Map(
-                      (result.items.rel ?? []).flatMap((item) =>
-                        item.label.split(' — ').map((name) => [name, { id: name, label: name }] as const),
-                      ),
-                    ).values(),
-                  )}
-                  edges={[]}
-                  empty="还没有确认的关系。"
-                />
               ) : null}
-              {(result.items[result.tab as ItemGroup] ?? []).map((item) => itemNode(result.tab as ItemGroup, item))}
-            </>
-          ) : null}
-        </div>
+            </div>
+            {result.tab === 'rel' ? (
+              <RedThreadGraph
+                nodes={Array.from(
+                  new Map(
+                    relEdges.flatMap((edge) => [
+                      [edge.a, { id: edge.a, label: edge.a }] as const,
+                      [edge.b, { id: edge.b, label: edge.b }] as const,
+                    ]),
+                  ).values(),
+                )}
+                edges={relEdges}
+                empty="当前草案中还没有设置角色关系。"
+              />
+            ) : null}
+            {(result.items[result.tab as ItemGroup] ?? []).map((item) => itemNode(result.tab as ItemGroup, item))}
+          </>
+        ) : null}
       </div>
-    </>
+    </div>
   );
 }
