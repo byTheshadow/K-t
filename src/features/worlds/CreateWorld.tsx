@@ -181,6 +181,8 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
       phase: section,
       depth: stepIndex,
       worldName: draft.worldName,
+      excerpt: draft.text.bg.replace(/\s+/g, ' ').trim().slice(0, 28),
+      eraLabel: draft.calendar.era.trim() || draft.text.era.trim(),
       background: draft.text.bg.trim().length > 0,
       places: draft.lists.place.map((item) => item.text),
       loreCount,
@@ -638,12 +640,12 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
         </aside>
 
         <div className="wf-main">
-          <header className="wf-head is-current-step">
+          <header className="wf-head">
             <span className="wf-head-num" aria-hidden="true">
               {pad(stepIndex)}
             </span>
             <p className="wf-head-kicker">
-              {draft.step < 0 ? '现在编辑 · 开始之前' : `现在编辑 · 第 ${pad(draft.step + 1)} 步 / 共 ${pad(totalSteps)} 步`}
+              {draft.step < 0 ? '开始之前' : `第 ${pad(draft.step + 1)} 步 · 共 ${pad(totalSteps)} 步`}
             </p>
             <h1 aria-label={meta.name}>{headline}</h1>
             <i className="wf-head-latin">{meta.latin}</i>
@@ -676,11 +678,7 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
             </div>
           </dl>
 
-          <div className="wf-enter is-editing" key={section} data-editing={section}>
-            <p className="wf-editing-flag">
-              <span>正在编辑</span>
-              <b>{meta.name}</b>
-            </p>
+          <div className="wf-enter" key={section}>
             {sectionBody}
           </div>
         </div>

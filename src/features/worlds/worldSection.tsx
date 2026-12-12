@@ -81,6 +81,7 @@ export function WorldSection({
   onOpenSettings: () => void;
 }) {
   const [active, setActive] = useState<FieldKey>('bg');
+  const [seen, setSeen] = useState<Set<FieldKey>>(() => new Set(['bg']));
   const [listInput, setListInput] = useState('');
   const [loreKeyInput, setLoreKeyInput] = useState('');
   const [loreContentInput, setLoreContentInput] = useState('');
@@ -258,6 +259,8 @@ export function WorldSection({
         <nav className="wf-fnav" role="tablist" aria-label="世界设定项">
           {FIELD_DEFS.map((field, index) => {
             const status = fieldStatus(draft, field.key);
+            const unread = !seen.has(field.key);
+            const hintNext = draft.text.bg.trim().length > 0 && field.key === 'guide' && unread;
             return (
               <button
                 key={field.key}
@@ -266,15 +269,20 @@ export function WorldSection({
                 id={`wf-field-tab-${index}`}
                 aria-selected={field.key === active}
                 aria-controls="wf-field-panel"
-                className={field.key === active ? 'is-active' : ''}
+                className={
+                  (field.key === active ? 'is-active' : '') +
+                  (unread && field.key !== active ? ' is-unread' : '') +
+                  (hintNext ? ' is-hint' : '')
+                }
                 onClick={() => {
                   setActive(field.key);
+                  setSeen((current) => new Set(current).add(field.key));
                   setListInput('');
                 }}
               >
                 <span className="fi">{String(index + 1).padStart(2, '0')}</span>
                 <span className="fn">{field.name}</span>
-                <span className={status.className}>{status.text}</span>
+                <span className={status.className}>{unread && field.key !== 'bg' ? '未看' : status.text}</span>
               </button>
             );
           })}
@@ -467,6 +475,11 @@ export function WorldSection({
               <li key={tip}>{tip}</li>
             ))}
           </ul>
+          {active === 'bg' && draft.text.bg.trim() && !seen.has('guide') ? (
+            <p className="wf-unread-hint">
+              左边还有未打开的选填项，例如规则世界书。不填也可以下一步；点开一次，提示就会收掉。
+            </p>
+          ) : null}
         </div>
       </div>
     </>

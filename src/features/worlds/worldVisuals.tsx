@@ -26,6 +26,8 @@ export type MapModel = {
   phase: SectionKey;
   depth: number;
   worldName: string;
+  excerpt: string;
+  eraLabel: string;
   background: boolean;
   places: string[];
   loreCount: number;
@@ -161,6 +163,25 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
           })}
         </g>
 
+        <g className="wm-compass" aria-hidden="true">
+          <circle cx="352" cy="48" r="22" />
+          <line x1="352" y1="28" x2="352" y2="68" />
+          <line x1="332" y1="48" x2="372" y2="48" />
+          <polygon points="352,26 356,40 348,40" />
+          <text x="352" y="46">N</text>
+        </g>
+
+        <g className="wm-stars" aria-hidden="true">
+          {Array.from({ length: 10 + model.depth * 2 + Math.min(8, model.loreCount) }, (_, index) => {
+            const x = 24 + hashUnit(`sx${index}${model.worldName}`) * 350;
+            const y = 36 + hashUnit(`sy${index}${model.excerpt}`) * 400;
+            const r = 0.6 + hashUnit(`sr${index}`) * 1.8;
+            return <circle key={`st${index}`} className={index % 4 === 0 ? 'is-accent' : ''} cx={x} cy={y} r={r} />;
+          })}
+        </g>
+
+        <rect className="wm-scan" x="0" y="0" width="400" height="18" />
+
         {displayName ? (
           <text className="wm-giant" x="20" y="86">
             {Array.from(displayName).slice(0, 4).join('')}
@@ -170,6 +191,27 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
             空
           </text>
         )}
+
+        {model.excerpt ? (
+          <text className="wm-quote" x="24" y="104">
+            {model.excerpt}
+            {model.excerpt.length >= 28 ? '…' : ''}
+          </text>
+        ) : (
+          <text className="wm-quote is-empty" x="24" y="104">
+            {model.phase === 'entry' ? '选择一个起点，图层会叠上来' : '这一层还空着'}
+          </text>
+        )}
+
+        {model.eraLabel ? (
+          <text className="wm-era" x="24" y="122">
+            {model.eraLabel}
+          </text>
+        ) : null}
+
+        <text className="wm-phase" x="388" y="168" transform="rotate(90 388 168)">
+          {model.phase}
+        </text>
 
         <g className={layerClass('plane', tones.plane)}>
           {planes.map((plane, index) => {
@@ -207,6 +249,24 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
             );
           })}
         </g>
+
+        {planes.length > 1 ? (
+          <g className="wm-place-routes" aria-hidden="true">
+            {planes.slice(1).map((plane, index) => {
+              const from = planes[index];
+              const ax = from.x + from.slot.w * 0.5;
+              const ay = from.y + from.slot.h * 0.5;
+              const bx = plane.x + plane.slot.w * 0.5;
+              const by = plane.y + plane.slot.h * 0.5;
+              return (
+                <path
+                  key={`pr${index}`}
+                  d={`M${ax} ${ay} Q ${(ax + bx) / 2} ${(ay + by) / 2 - 28} ${bx} ${by}`}
+                />
+              );
+            })}
+          </g>
+        ) : null}
 
         <g className={layerClass('horizon', tones.horizon)}>
           <line
@@ -285,7 +345,7 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
                 <g key={character.id} className="wm-point-g wm-item" style={{ '--i': index } as CSSProperties}>
                   <circle className="wm-point" cx={point.x} cy={point.y} r="7" />
                   <text className="wm-point-label" x={point.x + 10} y={point.y + 4}>
-                    {mark}
+                    {(character.name.trim() || mark).slice(0, 6)}
                   </text>
                 </g>
               );

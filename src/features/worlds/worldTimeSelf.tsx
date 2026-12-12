@@ -90,7 +90,7 @@ const TIME_TOPICS: { key: TimeTab; ask: string; hint: string }[] = [
   { key: 'era', ask: '年份怎么写？', hint: '纪年会显示在数字前面，例如「新历 12 年」。留空就只显示年份。' },
   { key: 'months', ask: '一年有几个月？', hint: '默认 12 个月，和现实一样。可以改名称或天数。' },
   { key: 'week', ask: '一周有几天？', hint: '默认 7 天。可以改成天、候、旬等任何周期。' },
-  { key: 'special', ask: '有没有节日或闰期？', hint: '全部选填。没有节日也可以直接跳过。' },
+  { key: 'special', ask: '节日与闰期', hint: '全部选填。没有节日也可以直接跳过。' },
   { key: 'speed', ask: '过得比现实快还是慢？', hint: '只在「自建日历」时生效。×2 表示现实 1 小时，世界过 2 小时。' },
 ];
 
