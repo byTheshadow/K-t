@@ -1,7 +1,16 @@
 export type MonthDef = { name: string; days: number };
 
+/** 日子的写法。流速仍由 mode/speed 决定；古风与西幻默认跟地球一样快。 */
+export type CalendarFace = 'gregorian' | 'guofeng' | 'xihuan' | 'custom';
+
+const EARTH_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+const HAN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const SHI_CHEN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+
 export type CalendarDraft = {
   mode: 'sync' | 'custom' | 'free';
+  face?: CalendarFace;
   era: string;
   year: number;
   origin: string;
@@ -13,6 +22,80 @@ export type CalendarDraft = {
   pause: boolean;
   anchor: { month: number; day: number };
 };
+
+function earthMonths(names: string[]): MonthDef[] {
+  return names.map((name, index) => ({ name, days: EARTH_MONTH_DAYS[index] ?? 30 }));
+}
+
+export const GREGORIAN_MONTHS = earthMonths([
+  '一月',
+  '二月',
+  '三月',
+  '四月',
+  '五月',
+  '六月',
+  '七月',
+  '八月',
+  '九月',
+  '十月',
+  '十一月',
+  '十二月',
+]);
+
+export const GUOFENG_MONTHS = earthMonths([
+  '正月',
+  '二月',
+  '三月',
+  '四月',
+  '五月',
+  '六月',
+  '七月',
+  '八月',
+  '九月',
+  '十月',
+  '冬月',
+  '腊月',
+]);
+
+export const XIHUAN_MONTHS = earthMonths([
+  '晨曦月',
+  '播种月',
+  '花冠月',
+  '长光月',
+  '盛阳月',
+  '干草月',
+  '收获月',
+  '落叶月',
+  '雾纱月',
+  '霜铸月',
+  '炉火月',
+  '静雪月',
+]);
+
+export const GREGORIAN_WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+export const GUOFENG_WEEK = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+export const XIHUAN_WEEK = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
+
+export const GUOFENG_FESTIVALS = [
+  { name: '元日', month: 0, day: 1 },
+  { name: '上元', month: 0, day: 15 },
+  { name: '端午', month: 4, day: 5 },
+  { name: '七夕', month: 6, day: 7 },
+  { name: '中秋', month: 7, day: 15 },
+  { name: '重阳', month: 8, day: 9 },
+  { name: '除夕', month: 11, day: 31 },
+];
+
+export const XIHUAN_FESTIVALS = [
+  { name: '岁首点燃', month: 0, day: 1 },
+  { name: '花冠祭', month: 2, day: 21 },
+  { name: '收获宴', month: 6, day: 1 },
+  { name: '冬至长夜', month: 11, day: 21 },
+];
+
+export function calendarFaceOf(calendar: Pick<CalendarDraft, 'face' | 'mode'>): CalendarFace {
+  return calendar.face ?? (calendar.mode === 'sync' ? 'gregorian' : 'custom');
+}
 
 export type WorldClock = {
   sync: boolean;
@@ -137,28 +220,140 @@ export function monthName(name: string): string {
   return /[月期]$/.test(clean) ? clean : `${clean}月`;
 }
 
-export function formatEraYear(era: string, year: number): string {
+export function hanYear(year: number): string {
+  const value = Math.max(0, Math.floor(year));
+  if (value === 1) return '元';
+  if (value < 10) return HAN_DIGITS[value] ?? String(value);
+  if (value === 10) return '十';
+  if (value < 20) return `十${HAN_DIGITS[value - 10]}`;
+  if (value < 100) {
+    const tens = Math.floor(value / 10);
+    const ones = value % 10;
+    return `${HAN_DIGITS[tens]}十${ones ? HAN_DIGITS[ones] : ''}`;
+  }
+  return String(value);
+}
+
+export function classicDay(day: number): string {
+  const value = Math.max(1, Math.floor(day));
+  if (value === 31) return '卅一';
+  if (value === 30) return '三十';
+  if (value === 20) return '二十';
+  if (value === 10) return '初十';
+  if (value < 10) return `初${HAN_DIGITS[value]}`;
+  if (value < 20) return `十${HAN_DIGITS[value - 10]}`;
+  if (value < 30) return `廿${HAN_DIGITS[value - 20]}`;
+  return String(value);
+}
+
+/** 子初 / 子正：两小时一个时辰，奇数点为初、偶数点为正。 */
+export function shiChenLabel(hour: number, minute: number): string {
+  const safeHour = ((Math.floor(hour) % 24) + 24) % 24;
+  const index = Math.floor((((safeHour + 1) % 24) / 2));
+  const half = safeHour % 2 === 0 ? '正' : '初';
+  const mark = Math.min(3, Math.floor(Math.max(0, minute) / 15));
+  const ticks = ['', '一刻', '二刻', '三刻'];
+  return `${SHI_CHEN[index] ?? '子'}${half}${ticks[mark] ? ` ${ticks[mark]}` : ''}`;
+}
+
+export function formatEraYear(era: string, year: number, face?: CalendarFace): string {
   const clean = era.trim();
+  if (face === 'guofeng') {
+    return clean ? `${clean}${hanYear(year)}年` : `${hanYear(year)}年`;
+  }
+  if (face === 'xihuan') {
+    return clean ? `${clean} ${year}` : `${year}`;
+  }
   return clean ? `${clean} ${year} 年` : `${year} 年`;
 }
 
 export function formatWorld(calendar: CalendarDraft, clock: WorldClock) {
-  const year = formatEraYear(calendar.era, clock.year);
-  const time = `${pad2(clock.hour)}:${pad2(clock.minute)}:${pad2(clock.second)}`;
+  const face = calendarFaceOf(calendar);
+  const year = formatEraYear(calendar.era, clock.year, face);
+  const civil = `${pad2(clock.hour)}:${pad2(clock.minute)}:${pad2(clock.second)}`;
+  const time = face === 'guofeng' ? shiChenLabel(clock.hour, clock.minute) : civil;
   if (clock.sync || !clock.months) {
     return {
+      face,
       year,
       date: `${clock.month + 1} 月 ${clock.day} 日`,
-      weekday: calendar.week[clock.weekday] ?? '',
+      weekday: calendar.week[clock.weekday] ?? GREGORIAN_WEEK[clock.weekday] ?? '',
       time,
+      civil,
     };
   }
   const month = clock.months[clock.month];
+  const date =
+    face === 'guofeng'
+      ? `${month?.name || '正月'} ${classicDay(clock.day)}`
+      : `${monthName(month?.name ?? '')} ${clock.day} 日`;
   return {
+    face,
     year,
-    date: `${monthName(month?.name ?? '')} ${clock.day} 日`,
+    date,
     weekday: weekdayName(calendar, clock.weekday),
     time,
+    civil,
+  };
+}
+
+export function applyCalendarFace(calendar: CalendarDraft, face: CalendarFace, today = new Date()): CalendarDraft {
+  const engine: CalendarDraft['mode'] = calendar.mode === 'free' ? 'free' : face === 'gregorian' ? 'sync' : 'custom';
+  const todayAnchor = {
+    month: today.getMonth(),
+    day: Math.min(today.getDate(), EARTH_MONTH_DAYS[today.getMonth()] ?? 28),
+  };
+  const shared = {
+    ...calendar,
+    face,
+    mode: engine,
+    speed: face === 'custom' ? calendar.speed || 1 : 1,
+    pause: engine === 'free' ? true : false,
+    anchor: todayAnchor,
+  };
+
+  if (face === 'gregorian') {
+    return {
+      ...shared,
+      era: '',
+      year: today.getFullYear(),
+      origin: '',
+      months: GREGORIAN_MONTHS.map((month) => ({ ...month })),
+      week: [...GREGORIAN_WEEK],
+      specialDays: [],
+      leap: { on: false, every: 4, days: 1, name: '' },
+    };
+  }
+
+  if (face === 'guofeng') {
+    return {
+      ...shared,
+      era: calendarFaceOf(calendar) === 'guofeng' && calendar.era.trim() ? calendar.era : '永安',
+      year: calendarFaceOf(calendar) === 'guofeng' ? calendar.year : 7,
+      origin: '',
+      months: GUOFENG_MONTHS.map((month) => ({ ...month })),
+      week: [...GUOFENG_WEEK],
+      specialDays: GUOFENG_FESTIVALS.map((day) => ({ ...day })),
+      leap: { on: false, every: 4, days: 1, name: '闰余' },
+    };
+  }
+
+  if (face === 'xihuan') {
+    return {
+      ...shared,
+      era: calendarFaceOf(calendar) === 'xihuan' && calendar.era.trim() ? calendar.era : '第三纪元',
+      year: calendarFaceOf(calendar) === 'xihuan' ? calendar.year : 384,
+      origin: '',
+      months: XIHUAN_MONTHS.map((month) => ({ ...month })),
+      week: [...XIHUAN_WEEK],
+      specialDays: XIHUAN_FESTIVALS.map((day) => ({ ...day })),
+      leap: { on: false, every: 4, days: 1, name: '闰日' },
+    };
+  }
+
+  return {
+    ...shared,
+    mode: engine === 'sync' ? 'custom' : engine,
   };
 }
 
@@ -178,6 +373,7 @@ export function createCalendarDraft(
 ): CalendarDraft {
   return {
     mode: 'sync',
+    face: 'gregorian',
     era: '',
     year: 1,
     origin: '',

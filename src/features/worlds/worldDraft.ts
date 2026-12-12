@@ -85,6 +85,7 @@ export function createDraft(): Draft {
     source: { bg: 'user', guide: 'user', era: 'user', place: 'user' },
     calendar: {
       mode: 'sync',
+      face: 'gregorian',
       era: '',
       year: 1,
       origin: '',
@@ -199,11 +200,13 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
   const sync = calendar.mode === 'sync';
   const yearDays = calendar.months.reduce((total, month) => total + month.days, 0);
   const eraTitle = calendar.era.trim() || '自定义纪年';
+  const faceLabel =
+    calendar.face === 'guofeng' ? '古风写法' : calendar.face === 'xihuan' ? '西幻写法' : calendar.face === 'custom' ? '自拟写法' : '公历写法';
 
   time.push({
     id: nextId(),
     label: '纪年与月份',
-    value: [sync ? '与现实日历同步' : `${eraTitle}，一年 ${calendar.months.length} 个月共 ${yearDays} 天`],
+    value: [sync ? `与现实日历同步 · ${faceLabel}` : `${faceLabel} · ${eraTitle}，一年 ${calendar.months.length} 个月共 ${yearDays} 天`],
     ai: false,
     runs: true,
     accepted: true,
@@ -235,7 +238,7 @@ export function buildResult(draft: Draft, calendar: CalendarDraft): ResultDraft 
         ? '与现实同步，流速 ×1'
         : calendar.mode === 'free'
           ? '仅在进入世界时计时，离开即暂停'
-          : `现实今天对应 ${formatEraYear(calendar.era, calendar.year)} ${calendar.anchor.month + 1} 月 ${calendar.anchor.day} 日；流速 ×${calendar.speed}${calendar.pause ? '，离开时暂停' : ''}`,
+          : `现实今天对应 ${formatEraYear(calendar.era, calendar.year, calendar.face)}；流速 ×${calendar.face === 'custom' ? calendar.speed : 1}${calendar.face === 'custom' && calendar.speed !== 1 ? '' : '，与地球相同'}${calendar.pause ? '，离开时暂停' : ''}`,
     ],
     ai: false,
     runs: true,

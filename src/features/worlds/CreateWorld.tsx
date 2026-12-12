@@ -179,13 +179,15 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
     const loreCount = draft.lore.filter((entry) => entry.content.trim().length > 0).length;
     return {
       phase: section,
+      depth: stepIndex,
+      worldName: draft.worldName,
       background: draft.text.bg.trim().length > 0,
       places: draft.lists.place.map((item) => item.text),
       loreCount,
       characters,
       edges,
       self: draft.identity.mode !== 'later',
-      timeline: draft.step >= flow.indexOf('time') || draft.calendar.mode === 'sync',
+      timeline: draft.step >= flow.indexOf('time') && flow.indexOf('time') >= 0,
       clockRatio: Math.min(1, Math.max(0, ((clock.abs % yearDays) + clock.day) / yearDays)),
     };
   }, [draft, section, flow, clock.abs, clock.day, clock.year]);
@@ -413,9 +415,12 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
       return `已填 ${filled} / 4${loreCount > 0 ? ` · 世界书 ${loreCount} 条` : ''}`;
     }
     if (section === 'time') {
-      if (draft.calendar.mode === 'sync') return '与现实同步 · ×1';
-      if (draft.calendar.mode === 'free') return '只在进入时计时';
-      return `${formatEraYear(draft.calendar.era, draft.calendar.year)} · 流速 ×${draft.calendar.speed}`;
+      const face = draft.calendar.face;
+      const faceLabel = face === 'guofeng' ? '古风历' : face === 'xihuan' ? '西幻历' : face === 'custom' ? '自拟历' : '公历';
+      if (draft.calendar.mode === 'sync') return `${faceLabel} · 与现实同步 · ×1`;
+      if (draft.calendar.mode === 'free') return `${faceLabel} · 只在进入时计时`;
+      const speed = face === 'custom' ? draft.calendar.speed : 1;
+      return `${formatEraYear(draft.calendar.era, draft.calendar.year, face)} · ${faceLabel} · ×${speed}`;
     }
     if (section === 'cast') return `已选入 ${draft.selected.length} 位候选角色`;
     if (section === 'seeds') return `${draft.seeds.filter((item) => item.name.trim()).length} 位种子角色`;
@@ -633,12 +638,12 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
         </aside>
 
         <div className="wf-main">
-          <header className="wf-head">
+          <header className="wf-head is-current-step">
             <span className="wf-head-num" aria-hidden="true">
               {pad(stepIndex)}
             </span>
             <p className="wf-head-kicker">
-              {draft.step < 0 ? '开始之前' : `第 ${pad(draft.step + 1)} 步 · 共 ${pad(totalSteps)} 步`}
+              {draft.step < 0 ? '现在编辑 · 开始之前' : `现在编辑 · 第 ${pad(draft.step + 1)} 步 / 共 ${pad(totalSteps)} 步`}
             </p>
             <h1 aria-label={meta.name}>{headline}</h1>
             <i className="wf-head-latin">{meta.latin}</i>
@@ -671,7 +676,11 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
             </div>
           </dl>
 
-          <div className="wf-enter" key={section}>
+          <div className="wf-enter is-editing" key={section} data-editing={section}>
+            <p className="wf-editing-flag">
+              <span>正在编辑</span>
+              <b>{meta.name}</b>
+            </p>
             {sectionBody}
           </div>
         </div>

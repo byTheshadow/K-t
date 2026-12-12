@@ -12,18 +12,20 @@ function hashUnit(seed: string): number {
 }
 
 const PLANE_SLOTS = [
-  { x: 26, y: 128, w: 156, h: 98 },
-  { x: 206, y: 110, w: 148, h: 82 },
-  { x: 196, y: 238, w: 156, h: 102 },
-  { x: 34, y: 286, w: 138, h: 88 },
-  { x: 120, y: 384, w: 138, h: 32 },
-  { x: 302, y: 378, w: 68, h: 38 },
+  { x: 36, y: 118, w: 148, h: 90 },
+  { x: 208, y: 102, w: 138, h: 76 },
+  { x: 188, y: 228, w: 150, h: 96 },
+  { x: 42, y: 268, w: 128, h: 82 },
+  { x: 118, y: 372, w: 128, h: 28 },
+  { x: 298, y: 366, w: 62, h: 34 },
 ];
 
 const PLANE_FILLS = ['hatch', 'ink', 'dots', 'none', 'hatch', 'muted'];
 
 export type MapModel = {
   phase: SectionKey;
+  depth: number;
+  worldName: string;
   background: boolean;
   places: string[];
   loreCount: number;
@@ -34,26 +36,59 @@ export type MapModel = {
   clockRatio: number;
 };
 
-/** 每一步点亮对应构成层，其余层柔和退暗（纯视觉反馈，不作教学解释）。 */
-const FOCUS: Record<SectionKey, string[] | null> = {
-  entry: null,
-  world: ['horizon', 'plane', 'rule'],
-  time: ['time'],
-  cast: ['point', 'line'],
-  seeds: ['point', 'line'],
-  self: ['self'],
-  result: null,
-};
+type LayerId = 'horizon' | 'plane' | 'rule' | 'time' | 'point' | 'line' | 'self';
+type LayerTone = 'future' | 'live' | 'now';
 
-function layerClass(layer: string, focus: string[] | null): string {
-  const dim = focus && !focus.includes(layer) ? ' is-dim' : '';
-  return `wm-layer wm-${layer}${dim}`;
+const LAYER_LEGEND: { id: LayerId; label: string }[] = [
+  { id: 'horizon', label: '背景' },
+  { id: 'plane', label: '地点' },
+  { id: 'rule', label: '规则' },
+  { id: 'time', label: '时间' },
+  { id: 'point', label: '角色' },
+  { id: 'self', label: '身份' },
+];
+
+function toneOf(id: LayerId, model: MapModel): LayerTone {
+  const phase = model.phase;
+  const now: Record<SectionKey, LayerId[]> = {
+    entry: [],
+    world: ['horizon', 'plane', 'rule'],
+    time: ['time'],
+    cast: ['point', 'line'],
+    seeds: ['point', 'line'],
+    self: ['self'],
+    result: ['horizon', 'plane', 'rule', 'time', 'point', 'line', 'self'],
+  };
+  const live: Record<LayerId, boolean> = {
+    horizon: model.background || phase === 'world' || phase === 'result',
+    plane: model.places.some((place) => place.trim()) || phase === 'world' || phase === 'result',
+    rule: model.loreCount > 0 || phase === 'world' || phase === 'result',
+    time: model.timeline || phase === 'time' || phase === 'result',
+    point: model.characters.length > 0 || phase === 'cast' || phase === 'seeds' || phase === 'result',
+    line: model.characters.length > 1 || model.edges.length > 0 || phase === 'cast' || phase === 'seeds',
+    self: model.self || phase === 'self' || phase === 'result',
+  };
+  if (now[phase]?.includes(id)) return 'now';
+  if (live[id]) return 'live';
+  return 'future';
 }
 
+function layerClass(id: LayerId, tone: LayerTone): string {
+  return `wm-layer wm-${id} is-${tone}`;
+}
+
+/** 每一步叠一层：已完成的留在图上，当前步用强调色压在最前。 */
 export function WorldMapPanel({ model }: { model: MapModel }) {
-  const focus = FOCUS[model.phase];
   const places = model.places.filter((place) => place.trim().length > 0);
-  const shown = places.length > 0 ? Math.min(PLANE_SLOTS.length, places.length) : 3;
+  const shown = places.length > 0 ? Math.min(PLANE_SLOTS.length, places.length) : Math.min(3, 1 + model.depth);
+  const sheets = Math.min(6, 1 + Math.max(0, model.depth));
+  const displayName = model.worldName.trim() || (model.depth === 0 ? '' : '未命名');
+
+  const tones = Object.fromEntries(LAYER_LEGEND.map((item) => [item.id, toneOf(item.id, model)])) as Record<
+    LayerId,
+    LayerTone
+  >;
+  tones.line = toneOf('line', model);
 
   const planes = PLANE_SLOTS.slice(0, shown).map((slot, index) => {
     const jitterX = (hashUnit(`pl${index}`) - 0.5) * 14;
@@ -66,6 +101,7 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
       skew,
       fill: PLANE_FILLS[index % PLANE_FILLS.length],
       ghost: places.length === 0,
+      label: places[index]?.trim() ?? '',
     };
   });
 
@@ -78,15 +114,15 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
     };
   });
 
-  const nowX = 16 + model.clockRatio * 368;
-  const ruleLineCount = Math.max(2, Math.min(5, model.loreCount || 3));
+  const nowX = 22 + model.clockRatio * 356;
+  const ruleLineCount = Math.max(2, Math.min(6, (model.loreCount || 0) + (tones.rule === 'now' ? 3 : 1)));
 
   return (
-    <div className="wm">
+    <div className={'wm' + (model.depth > 0 ? ' is-built' : '')} data-depth={model.depth} data-phase={model.phase}>
       <span className="wm-lb">
-        实时构图 <i>· LIVE</i>
+        世界正在成形 <i>· LIVE</i>
       </span>
-      <svg className="wm-svg" viewBox="0 0 400 480" role="img" aria-label="世界构成预览图">
+      <svg className="wm-svg" viewBox="0 0 400 480" role="img" aria-label="世界构成随步骤叠加预览">
         <defs>
           <pattern id="wm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="1.2" height="6" fill="var(--ink)" />
@@ -108,7 +144,34 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
           ))}
         </g>
 
-        <g className={layerClass('plane', focus)}>
+        <g className="wm-stack" aria-hidden="true">
+          {Array.from({ length: sheets }, (_, index) => {
+            const inset = 18 - index * 3;
+            const shift = (sheets - 1 - index) * 7;
+            return (
+              <rect
+                key={`sheet${index}`}
+                className={'wm-sheet' + (index === sheets - 1 ? ' is-front' : '')}
+                x={inset + shift}
+                y={28 + shift * 0.4}
+                width={400 - inset * 2 - shift}
+                height={424 - inset * 2 - shift * 0.4}
+              />
+            );
+          })}
+        </g>
+
+        {displayName ? (
+          <text className="wm-giant" x="20" y="86">
+            {Array.from(displayName).slice(0, 4).join('')}
+          </text>
+        ) : (
+          <text className="wm-giant is-empty" x="20" y="86">
+            空
+          </text>
+        )}
+
+        <g className={layerClass('plane', tones.plane)}>
           {planes.map((plane, index) => {
             const points2 = [
               `${plane.x + plane.skew},${plane.y}`,
@@ -127,34 +190,40 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
                       ? 'var(--ink)'
                       : 'none';
             return (
-              <polygon
-                key={`plane${index}`}
-                className={'wm-item' + (plane.ghost ? ' wm-ghost' : '')}
-                style={{ '--i': index } as CSSProperties}
-                points={points2}
-                fill={fill}
-                stroke="var(--ink)"
-                strokeDasharray={plane.ghost ? '4 3' : undefined}
-              />
+              <g key={`plane${index}`} className="wm-item" style={{ '--i': index } as CSSProperties}>
+                <polygon
+                  className={plane.ghost ? 'wm-ghost' : ''}
+                  points={points2}
+                  fill={fill}
+                  stroke="var(--ink)"
+                  strokeDasharray={plane.ghost ? '4 3' : undefined}
+                />
+                {plane.label ? (
+                  <text className="wm-plane-label" x={plane.x + 10} y={plane.y + plane.slot.h - 10}>
+                    {plane.label.slice(0, 6)}
+                  </text>
+                ) : null}
+              </g>
             );
           })}
         </g>
 
-        <g className={layerClass('horizon', focus)}>
+        <g className={layerClass('horizon', tones.horizon)}>
           <line
             className={'wm-item' + (model.background ? ' wm-draw' : ' wm-ghost')}
-            x1="0"
-            y1="80"
-            x2="400"
-            y2="80"
+            x1="8"
+            y1="72"
+            x2="392"
+            y2="72"
             pathLength={1}
           />
+          {model.background ? <line className="wm-horizon-thick" x1="8" y1="76" x2="180" y2="76" /> : null}
         </g>
 
-        <g className={layerClass('rule', focus)}>
+        <g className={layerClass('rule', tones.rule)}>
           {Array.from({ length: ruleLineCount }, (_, index) => {
             const y0 = 112 + hashUnit(`ru${index}`) * 280;
-            const angle = (hashUnit(`rua${index}`) - 0.5) * 0.6;
+            const angle = (hashUnit(`rua${index}`) - 0.5) * 0.55;
             const y1 = y0 + 420 * Math.tan(angle);
             const ghost = model.loreCount === 0;
             return (
@@ -172,19 +241,20 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
           })}
         </g>
 
-        <g className={layerClass('time', focus)}>
+        <g className={layerClass('time', tones.time)}>
           {model.timeline ? (
             <>
-              <line className="wm-flow" x1="16" y1="428" x2="384" y2="428" />
-              <line className="wm-timenow" x1={nowX} y1="82" x2={nowX} y2="448" />
-              <rect className="wm-blink" x={nowX - 3.5} y="436.5" width="7" height="7" fill="var(--accent)" />
+              <path className="wm-time-arc" d="M24 430 C 120 390, 280 470, 376 418" />
+              <line className="wm-flow" x1="16" y1="438" x2="384" y2="438" />
+              <line className="wm-timenow" x1={nowX} y1="78" x2={nowX} y2="452" />
+              <rect className="wm-blink" x={nowX - 3.5} y="446.5" width="7" height="7" fill="var(--accent)" />
             </>
           ) : (
             <line className="wm-ghost" x1="16" y1="440" x2="384" y2="440" strokeDasharray="4 3" />
           )}
         </g>
 
-        <g className={layerClass('line', focus)}>
+        <g className={layerClass('line', tones.line)}>
           {model.edges.slice(0, 10).map(([from, to], index) => {
             const a = model.characters.findIndex((character) => character.id === from);
             const b = model.characters.findIndex((character) => character.id === to);
@@ -206,19 +276,18 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
           })}
         </g>
 
-        <g className={layerClass('point', focus)}>
+        <g className={layerClass('point', tones.point)}>
           {model.characters.length > 0 ? (
             model.characters.slice(0, 9).map((character, index) => {
               const point = points[index % points.length];
+              const mark = Array.from(character.name.trim() || '·')[0];
               return (
-                <circle
-                  key={character.id}
-                  className="wm-point wm-item"
-                  style={{ '--i': index } as CSSProperties}
-                  cx={point.x}
-                  cy={point.y}
-                  r="6"
-                />
+                <g key={character.id} className="wm-point-g wm-item" style={{ '--i': index } as CSSProperties}>
+                  <circle className="wm-point" cx={point.x} cy={point.y} r="7" />
+                  <text className="wm-point-label" x={point.x + 10} y={point.y + 4}>
+                    {mark}
+                  </text>
+                </g>
               );
             })
           ) : (
@@ -229,10 +298,21 @@ export function WorldMapPanel({ model }: { model: MapModel }) {
           )}
         </g>
 
-        <g className={layerClass('self', focus)}>
-          <rect className="wm-self" x="176" y="196" width="48" height="48" />
+        <g className={layerClass('self', tones.self)}>
+          <rect className={'wm-self' + (model.self ? ' is-set' : '')} x="176" y="196" width="48" height="48" />
+          <text className="wm-self-label" x="200" y="226">
+            你
+          </text>
         </g>
       </svg>
+      <ul className="wm-legend">
+        {LAYER_LEGEND.map((item) => (
+          <li key={item.id} className={'wm-legend-item is-' + tones[item.id]}>
+            <i aria-hidden="true" />
+            {item.label}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
