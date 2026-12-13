@@ -67,22 +67,32 @@ function luminance(hex: string) {
   return (r * 299 + g * 587 + b * 114) / 1000;
 }
 
+function PinLabel({ pin }: { pin: PinDef }) {
+  return (
+    <>
+      <span className="lbl">
+        {pin.no} · {pin.en}
+      </span>
+      <span className="nm">
+        <b>{pin.title[0]}</b>
+        <b>{pin.title[1]}</b>
+      </span>
+      <span className="sub">{pin.sub}</span>
+    </>
+  );
+}
+
 function Pin({ pin, onOpen }: { pin: PinDef; onOpen: (pin: PinDef) => void }) {
+  const label = pin.en || pin.title.join('');
+  const open = () => onOpen(pin);
   return (
     <div className={`np ${pin.cls}${pin.left ? ' l' : ''}`} data-id={pin.id}>
-      <i className="pin" aria-hidden="true">
+      <button className="pin" type="button" onClick={open} aria-label={label}>
         <s />
-      </i>
+      </button>
       {pin.k ? (
-        <button className="tag" type="button" onClick={() => onOpen(pin)} aria-label={pin.en || pin.title.join('')}>
-          <span className="lbl">
-            {pin.no} · {pin.en}
-          </span>
-          <span className="nm">
-            <b>{pin.title[0]}</b>
-            <b>{pin.title[1]}</b>
-          </span>
-          <span className="sub">{pin.sub}</span>
+        <button className="tag" type="button" onClick={open} aria-label={label}>
+          <PinLabel pin={pin} />
         </button>
       ) : null}
     </div>
@@ -241,7 +251,7 @@ export function WorldDesktop() {
   const desktopIcons = installs.filter((item) => item.enabled);
   const pins = useMemo<PinDef[]>(() => {
     const system: PinDef[] = [
-      { id: 'K', cls: 'e0', k: 'hall', no: 'No-00', en: 'HALL', title: ['大', '厅'], sub: '意识之海' },
+      { id: 'K', cls: 'e0', k: 'hall', no: 'No-00', en: 'HALL', title: ['大', '厅'], sub: '意识之海', left: true },
       {
         id: 'A',
         cls: 'eA',
@@ -349,8 +359,10 @@ export function WorldDesktop() {
           key={pin.id}
           pin={pin}
           onOpen={(next) => {
-            if (next.k === 'hall') navigate('/');
-            else if (next.k === 'skin') setPanel('beautify');
+            if (next.k === 'hall') {
+              void readTheme().then(applyTheme);
+              navigate('/');
+            } else if (next.k === 'skin') setPanel('beautify');
             else if (next.k === 'info') setPanel('settings');
             else if (next.k === 'store') setPanel('library');
             else if (next.k === 'app' && next.appId) {
@@ -385,7 +397,7 @@ export function WorldDesktop() {
       ) : null}
 
       {panel === 'beautify' || panel === 'settings' || panel === 'app' ? (
-        <div className="desk-sheet" role="dialog" aria-modal="true">
+        <div className={`desk-sheet${panel === 'beautify' ? ' is-ink' : ''}`} role="dialog" aria-modal="true">
           <header>
             <b>
               {panel === 'beautify'
@@ -424,7 +436,12 @@ export function WorldDesktop() {
                 );
               }}
             >
-              <p>只改这个世界。壳是底，颜色与底纹叠在底上面。星空壳和「有东西」等参考图后再开。</p>
+              <p className="desk-ink-lede">
+                只改这个世界。壳是底，颜色与底纹叠在底上面。星空壳和「有东西」等参考图后再开。
+              </p>
+              <b className="desk-ink-mark" aria-hidden="true">
+                美
+              </b>
               <fieldset className="desk-choice">
                 <legend>世界的壳</legend>
                 <label>
@@ -449,77 +466,82 @@ export function WorldDesktop() {
               </fieldset>
               <button
                 type="button"
+                className="desk-ink-flip"
                 onClick={() => void saveTheme(invertWorldPolarity(theme))}
               >
                 底色对调 · 现在是{night ? '黑' : '白'}
               </button>
-              <label>
-                纸
-                <input name="paper" type="color" defaultValue={theme.paper} key={theme.paper} />
-              </label>
-              <label>
-                表面
-                <input name="surface" type="color" defaultValue={theme.surface} key={theme.surface} />
-              </label>
-              <label>
-                强调
-                <input name="accent" type="color" defaultValue={theme.accent} key={theme.accent} />
-              </label>
-              <label>
-                墨
-                <input name="ink" type="color" defaultValue={theme.ink} key={theme.ink} />
-              </label>
-              <label>
-                淡墨
-                <input name="inkMuted" type="color" defaultValue={theme.inkMuted} key={theme.inkMuted} />
-              </label>
-              <label>
-                线
-                <input name="line" type="color" defaultValue={theme.line} key={theme.line} />
-              </label>
-              <label>
-                圆角
-                <select name="radius" defaultValue={theme.radius}>
-                  <option value="none">直角</option>
-                  <option value="soft">微圆</option>
-                  <option value="round">满圆</option>
-                </select>
-              </label>
-              <label>
-                边框
-                <select name="border" defaultValue={theme.border}>
-                  <option value="hair">发丝</option>
-                  <option value="ink">墨线</option>
-                  <option value="heavy">加粗</option>
-                </select>
-              </label>
-              <label>
-                底纹
-                <select name="texture" defaultValue={theme.texture}>
-                  <option value="plain">素纸</option>
-                  <option value="grain">颗粒</option>
-                  <option value="grid">网格</option>
-                  <option value="wash">水渍</option>
-                </select>
-              </label>
-              <label>
-                字体
-                <select name="font" defaultValue={theme.font}>
-                  <option value="product">产品默认</option>
-                  <option value="serif">衬线</option>
-                  <option value="mono">等宽</option>
-                </select>
-              </label>
-              <label>
-                壁纸构图
-                <select name="wallpaper" defaultValue={theme.wallpaper}>
-                  <option value="void">虚无（当前空桌面）</option>
-                  <option value="lattice">格网</option>
-                  <option value="tide">潮线</option>
-                  <option value="constellation">星座</option>
-                </select>
-              </label>
-              <button type="submit">应用</button>
+              <div className="desk-swatches">
+                <label>
+                  纸
+                  <input name="paper" type="color" defaultValue={theme.paper} key={theme.paper} />
+                </label>
+                <label>
+                  表面
+                  <input name="surface" type="color" defaultValue={theme.surface} key={theme.surface} />
+                </label>
+                <label>
+                  强调
+                  <input name="accent" type="color" defaultValue={theme.accent} key={theme.accent} />
+                </label>
+                <label>
+                  墨
+                  <input name="ink" type="color" defaultValue={theme.ink} key={theme.ink} />
+                </label>
+                <label>
+                  淡墨
+                  <input name="inkMuted" type="color" defaultValue={theme.inkMuted} key={theme.inkMuted} />
+                </label>
+                <label>
+                  线
+                  <input name="line" type="color" defaultValue={theme.line} key={theme.line} />
+                </label>
+              </div>
+              <div className="desk-picks">
+                <label>
+                  圆角
+                  <select name="radius" defaultValue={theme.radius}>
+                    <option value="none">直角</option>
+                    <option value="soft">微圆</option>
+                    <option value="round">满圆</option>
+                  </select>
+                </label>
+                <label>
+                  边框
+                  <select name="border" defaultValue={theme.border}>
+                    <option value="hair">发丝</option>
+                    <option value="ink">墨线</option>
+                    <option value="heavy">加粗</option>
+                  </select>
+                </label>
+                <label>
+                  底纹
+                  <select name="texture" defaultValue={theme.texture}>
+                    <option value="plain">素纸</option>
+                    <option value="grain">颗粒</option>
+                    <option value="grid">网格</option>
+                    <option value="wash">水渍</option>
+                  </select>
+                </label>
+                <label>
+                  字体
+                  <select name="font" defaultValue={theme.font}>
+                    <option value="product">产品默认</option>
+                    <option value="serif">衬线</option>
+                    <option value="mono">等宽</option>
+                  </select>
+                </label>
+                <label>
+                  壁纸构图
+                  <select name="wallpaper" defaultValue={theme.wallpaper}>
+                    <option value="void">虚无（当前空桌面）</option>
+                    <option value="lattice">格网</option>
+                    <option value="tide">潮线</option>
+                    <option value="constellation">星座</option>
+                  </select>
+                </label>
+              </div>
+              <button type="submit">应用这张纸</button>
             </form>
           ) : null}
 

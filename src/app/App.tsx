@@ -95,5 +95,12 @@ function ThemeSync() {
 }
 
 export function App() {
-  return <BrowserRouter basename={import.meta.env.BASE_URL}><LoadingGate><ThemeSync /><AppFrame /></LoadingGate></BrowserRouter>;
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL} useTransitions={false}>
+      <LoadingGate>
+        <ThemeSync />
+        <AppFrame />
+      </LoadingGate>
+    </BrowserRouter>
+  );
 }

@@ -1,264 +1,106 @@
-/** 意识之海粒子场：对齐 world-hall-v2 的海面、尘粒、念头与待机形体。 */
+/** 意识之海粒子场：待机小多边形，滑到中间变形为成图。对齐 world-hall-v2。 */
 
-const TAU = Math.PI * 2;
-const N = 320;
-const RED = 1;
-const WAVE = 2;
+import {
+  N,
+  RED,
+  TAU,
+  clamp,
+  easeBack,
+  easeIO,
+  makePair,
+  mulberry32,
+  unit,
+  type Shape,
+} from './hallShapes';
 
 type Vec = [number, number, number];
-type Anim = (p: Vec, tag: number, t: number, i: number) => void;
-
-type Shape = {
-  P: Float32Array;
-  T: Uint8Array;
-  L: Uint16Array;
-  LR: Uint16Array;
-  breath: number;
-  anim: Anim | null;
-};
 
 type Body = {
-  shape: Shape;
+  A: Shape;
+  B: Shape;
+  mode: 'flow' | 'assemble';
+  delay: Float32Array;
+  sw: Float32Array;
+  gd: Float32Array;
+  go: Float32Array;
+  ga: Float32Array;
   seed: number;
   spinDir: number;
   m: number;
   sx: Float32Array;
   sy: Float32Array;
   ss: Float32Array;
+  q: Float32Array;
+  ox: Float32Array;
+  oy: Float32Array;
   scr: { x: number; y: number; r: number; d: number };
 };
-
-function mulberry32(seed: number) {
-  let a = seed | 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
-const dist = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-function rotXp(p: Vec, a: number): Vec {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c];
-}
-function unit(r: () => number): Vec {
-  const u = r() * 2 - 1;
-  const t = r() * TAU;
-  const s = Math.sqrt(1 - u * u);
-  return [s * Math.cos(t), u, s * Math.sin(t)];
-}
-
-class Bd {
-  r: () => number;
-  p: Vec[] = [];
-  t: number[] = [];
-  l: Array<[number, number]> = [];
-  constructor(r: () => number) {
-    this.r = r;
-  }
-  add(p: Vec, tag = 0) {
-    this.p.push(p);
-    this.t.push(tag);
-    return this.p.length - 1;
-  }
-  poly(points: Vec[], count: number, tag = 0, closed = false) {
-    const q = closed ? [...points, points[0]] : points;
-    const lengths: number[] = [];
-    let total = 0;
-    for (let i = 0; i < q.length - 1; i += 1) {
-      const d = dist(q[i], q[i + 1]);
-      lengths.push(d);
-      total += d;
-    }
-    const start = this.p.length;
-    for (let k = 0; k < count; k += 1) {
-      let d = (closed ? (k / count) * total : count > 1 ? (k / (count - 1)) * total : 0);
-      let i = 0;
-      while (i < lengths.length - 1 && d > lengths[i]) {
-        d -= lengths[i];
-        i += 1;
-      }
-      const u = lengths[i] ? Math.min(1, d / lengths[i]) : 0;
-      const a = q[i];
-      const b = q[i + 1];
-      this.add([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u], tag);
-      if (k > 0) this.l.push([start + k - 1, start + k]);
-    }
-    if (closed && count > 2) this.l.push([start + count - 1, start]);
-    return this;
-  }
-  cluster(c: Vec, count: number, rad: number, tag = 0) {
-    for (let k = 0; k < count; k += 1) {
-      const u = unit(this.r);
-      const q = rad * Math.cbrt(this.r());
-      this.add([c[0] + u[0] * q, c[1] + u[1] * q, c[2] + u[2] * q], tag);
-    }
-    return this;
-  }
-  finish(opt: { breath?: number; anim?: Anim } = {}): Shape {
-    const r = this.r;
-    while (this.p.length < N) {
-      const j = (r() * this.p.length) | 0;
-      const q = this.p[j];
-      this.add([q[0] + (r() - 0.5) * 0.04, q[1] + (r() - 0.5) * 0.04, q[2] + (r() - 0.5) * 0.04], this.t[j]);
-    }
-    if (this.p.length > N) {
-      this.p.length = N;
-      this.t.length = N;
-      this.l = this.l.filter(([a, b]) => a < N && b < N);
-    }
-    const P = new Float32Array(N * 3);
-    const T = new Uint8Array(N);
-    for (let i = 0; i < N; i += 1) {
-      P[i * 3] = this.p[i][0];
-      P[i * 3 + 1] = this.p[i][1];
-      P[i * 3 + 2] = this.p[i][2];
-      T[i] = this.t[i];
-    }
-    const ink: number[] = [];
-    const red: number[] = [];
-    for (const [a, b] of this.l) ((T[a] & RED) && (T[b] & RED) ? red : ink).push(a, b);
-    return { P, T, L: new Uint16Array(ink), LR: new Uint16Array(red), breath: opt.breath ?? 0, anim: opt.anim ?? null };
-  }
-}
-
-const IDLE = [
-  (r: () => number) => {
-    const b = new Bd(r);
-    for (let i = 0; i < N; i += 1) {
-      const u = unit(r);
-      const q = 0.98 * Math.pow(r(), 0.5);
-      b.add([u[0] * q, u[1] * q * 0.86, u[2] * q], r() < 0.04 ? RED : 0);
-    }
-    return b.finish({ breath: 0.06 });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const g = (1 + Math.sqrt(5)) / 2;
-    let v: Vec[] = [
-      [-1, g, 0], [1, g, 0], [-1, -g, 0], [1, -g, 0],
-      [0, -1, g], [0, 1, g], [0, -1, -g], [0, 1, -g],
-      [g, 0, -1], [g, 0, 1], [-g, 0, -1], [-g, 0, 1],
-    ];
-    const k = 0.9 / Math.hypot(1, g);
-    v = v.map((p) => p.map((c) => c * k) as Vec);
-    for (let i = 0; i < 12; i += 1) {
-      for (let j = i + 1; j < 12; j += 1) {
-        if (Math.abs(dist(v[i], v[j]) - 2 * k) < 1e-3) b.poly([v[i], v[j]], 10);
-      }
-    }
-    v.forEach((p, i) => b.cluster(p, 4, 0.035, i % 4 === 0 ? RED : 0));
-    return b.finish({ breath: 0.008 });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const s1: Vec[] = [];
-    const s2: Vec[] = [];
-    for (let i = 0; i <= 70; i += 1) {
-      const t = i / 70;
-      const a = t * 2.3 * TAU;
-      const y = -0.95 + 1.9 * t;
-      s1.push([Math.cos(a) * 0.44, y, Math.sin(a) * 0.44]);
-      s2.push([Math.cos(a + Math.PI) * 0.44, y, Math.sin(a + Math.PI) * 0.44]);
-    }
-    b.poly(s1, 120).poly(s2, 120);
-    return b.finish({ breath: 0.01 });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const T = 0.42;
-    const c1: Vec[] = [];
-    const c2: Vec[] = [];
-    for (let k = 0; k < 48; k += 1) {
-      const a = (k / 48) * TAU;
-      c1.push(rotXp([Math.cos(a) * 0.52, 0, Math.sin(a) * 0.52], T));
-      c2.push(rotXp([Math.cos(a), 0, Math.sin(a)], T));
-    }
-    b.poly(c1, 48, 0, true).poly(c2, 72, 0, true);
-    b.cluster([0, 0, 0], 48, 0.15, RED);
-    return b.finish({ breath: 0.012 });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const gx = 18;
-    const gz = 16;
-    for (let j = 0; j < gz; j += 1) {
-      const s = b.p.length;
-      for (let i = 0; i < gx; i += 1) {
-        b.add([-0.95 + (1.9 * i) / (gx - 1), 0, -0.95 + (1.9 * j) / (gz - 1)], WAVE | (j === 8 && i % 3 === 0 ? RED : 0));
-        if (i) b.l.push([s + i - 1, s + i]);
-      }
-    }
-    return b.finish({
-      anim(p, tag, t) {
-        if (tag & WAVE) p[1] += 0.12 * Math.sin(p[0] * 3.6 + t * 1.3) + 0.08 * Math.sin(p[2] * 4.4 + t * 0.9);
-      },
-    });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const h = 0.68;
-    const c = [-h, 0, h];
-    for (let ax = 0; ax < 3; ax += 1) {
-      for (const a of c) {
-        for (const e of c) {
-          const o = [0, 1, 2].filter((i) => i !== ax);
-          const p0: Vec = [0, 0, 0];
-          const p1: Vec = [0, 0, 0];
-          p0[o[0]] = p1[o[0]] = a;
-          p0[o[1]] = p1[o[1]] = e;
-          p0[ax] = -h;
-          p1[ax] = h;
-          b.poly([p0, p1], 14, a === 0 && e === 0 && ax === 1 ? RED : 0);
-        }
-      }
-    }
-    return b.finish({ breath: 0.008 });
-  },
-  (r: () => number) => {
-    const b = new Bd(r);
-    const stars: Vec[] = [];
-    for (let k = 0; k < 12; k += 1) {
-      const u = unit(r);
-      const q = 0.5 + 0.45 * r();
-      stars.push([u[0] * q, u[1] * q, u[2] * q]);
-    }
-    const seen = new Set<string>();
-    stars.forEach((p, i) => {
-      stars
-        .map((q, j) => [j, dist(p, q)] as const)
-        .filter((x) => x[0] !== i)
-        .sort((a, b) => a[1] - b[1])
-        .slice(0, 2)
-        .forEach(([j]) => {
-          const key = i < j ? `${i}-${j}` : `${j}-${i}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            b.poly([stars[i], stars[j]], 12);
-          }
-        });
-    });
-    stars.forEach((p, i) => b.cluster(p, 5, 0.04, i % 5 === 0 ? RED : 0));
-    return b.finish({ breath: 0.012 });
-  },
-];
 
 const THOUGHTS = ['记忆', '梦', '回声', '未寄出的信', '潮汐', '某个名字', '03:17', '雨声', '那个下午', '门', '遗忘', '灯塔', '余温', '呼吸', '倒影'];
 
 export type HallSeaHandle = {
   setIndex: (index: number) => void;
-  setCount: (count: number) => void;
+  setCount: (count: number, keys?: string[]) => void;
   pointer: (x: number, y: number, down: boolean) => void;
   destroy: () => void;
 };
 
+function makeBody(key: string, index: number): Body {
+  const pair = makePair(key, index);
+  const r = pair.rng;
+  const delay = new Float32Array(N);
+  const sw = new Float32Array(N * 3);
+  for (let k = 0; k < N; k += 1) {
+    delay[k] = r() * 0.55 + (k / N) * 0.45;
+    const u = unit(r);
+    sw[k * 3] = u[0];
+    sw[k * 3 + 1] = u[1];
+    sw[k * 3 + 2] = u[2];
+  }
+  const gn = pair.form.gn;
+  const gd = new Float32Array(gn);
+  const go = new Float32Array(gn * 3);
+  const ga = new Float32Array(gn * 2);
+  for (let g = 0; g < gn; g += 1) {
+    const c: Vec = [pair.form.GC[g * 3], pair.form.GC[g * 3 + 1], pair.form.GC[g * 3 + 2]];
+    const u = unit(r);
+    const l = Math.hypot(...c) || 1;
+    const k = 0.55 + r() * 0.55;
+    const d: Vec = [c[0] / l * 0.9 + u[0] * 0.6, c[1] / l * 0.9 + u[1] * 0.6, c[2] / l * 0.9 + u[2] * 0.6];
+    const dl = Math.hypot(...d) || 1;
+    go[g * 3] = (d[0] / dl) * k;
+    go[g * 3 + 1] = (d[1] / dl) * k;
+    go[g * 3 + 2] = (d[2] / dl) * k;
+    ga[g * 2] = (r() - 0.5) * 2.8;
+    ga[g * 2 + 1] = (r() - 0.5) * 2.2;
+    gd[g] = r() * 0.55 + clamp((c[1] + 1) / 2) * 0.35;
+  }
+  return {
+    A: pair.idle,
+    B: pair.form,
+    mode: pair.kind.mode,
+    delay,
+    sw,
+    gd,
+    go,
+    ga,
+    seed: r(),
+    spinDir: index % 2 ? -1 : 1,
+    m: 0,
+    sx: new Float32Array(N),
+    sy: new Float32Array(N),
+    ss: new Float32Array(N),
+    q: new Float32Array(N),
+    ox: new Float32Array(N),
+    oy: new Float32Array(N),
+    scr: { x: 0, y: 0, r: 0, d: 9 },
+  };
+}
+
 export function mountHallSea(canvas: HTMLCanvasElement, options: {
   count: number;
   index: number;
+  keys?: string[];
   reduced: boolean;
   onIndex: (index: number) => void;
 }): HallSeaHandle {
@@ -267,6 +109,7 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
   const ctx = surface;
 
   const reduced = options.reduced;
+  let keys = options.keys ?? [];
   let count = Math.max(1, options.count);
   let target = options.index;
   let pos = options.index;
@@ -288,6 +131,7 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
   let CY = 0;
   let mobile = false;
   const tA: Vec = [0, 0, 0];
+  const tB: Vec = [0, 0, 0];
   const sea = { cols: 0, rows: 0, z: [] as number[] };
   const dust: Array<{ x: number; y: number; z: number; s: number; p: number; red: boolean }> = [];
   const thoughts: Array<{ w: string; x: number; y: number; z: number; p: number; sp: number }> = [];
@@ -316,22 +160,11 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
   function curIndex() {
     return ((Math.round(pos) % count) + count) % count;
   }
-  function makeBodies(n: number) {
-    bodies = Array.from({ length: n }, (_, i) => {
-      const r = mulberry32(1000 + i * 97);
-      return {
-        shape: IDLE[i % IDLE.length](r),
-        seed: r(),
-        spinDir: i % 2 ? -1 : 1,
-        m: 0,
-        sx: new Float32Array(N),
-        sy: new Float32Array(N),
-        ss: new Float32Array(N),
-        scr: { x: 0, y: 0, r: 0, d: 9 },
-      };
-    });
+  function makeBodies(n: number, nextKeys: string[]) {
+    keys = nextKeys;
+    bodies = Array.from({ length: n }, (_, i) => makeBody(nextKeys[i] ?? `idle-${i}`, i));
   }
-  makeBodies(count);
+  makeBodies(count, keys);
 
   function resize() {
     DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -460,10 +293,16 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
     const ox = d * SP * 1.2;
     const bob = reduced ? 0 : Math.sin(t * 0.55 + o.seed * 7) * U * 0.08;
     const lift = (1 - s0) * H * 0.09;
-    const me = o.m;
+    const m = clamp(o.m);
+    const me = easeIO(m);
+    const A = o.A;
+    const B = o.B;
+    const assemble = o.mode === 'assemble';
     const spin = o.seed * 6 + (reduced ? 0 : t * 0.24 * o.spinDir);
-    const ry = spin + mx * 0.32;
-    const rx = 0.2 + my * 0.15;
+    const sway = B.face + (reduced ? 0 : Math.sin(t * 0.33 + o.seed * 5) * 0.28);
+    const diff = (((spin - sway) % TAU) + TAU * 1.5) % TAU - Math.PI;
+    const ry = sway + diff * (1 - me) + mx * 0.32;
+    const rx = B.tilt * me + 0.2 * (1 - me) + my * 0.15;
     const rz = reduced ? 0 : Math.sin(t * 0.41 + o.seed * 3) * 0.06;
     const cY = Math.cos(ry);
     const sY = Math.sin(ry);
@@ -471,25 +310,87 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
     const sX = Math.sin(rx);
     const cZ = Math.cos(rz);
     const sZ = Math.sin(rz);
-    const S = U * (0.72 + 0.28 * me);
-    const P = o.shape.P;
-    const T = o.shape.T;
+    const S = U * (0.56 + 0.44 * me);
+    const P = A.P;
+    const Q = B.P;
+    const TA = A.T;
+    const TB = B.T;
+    const G = B.G;
+    const GC = B.GC;
+    const mm = m * 1.55;
+    const isC = ad < 0.5;
     for (let i = 0; i < N; i += 1) {
       const i3 = i * 3;
       tA[0] = P[i3];
       tA[1] = P[i3 + 1];
       tA[2] = P[i3 + 2];
-      if (o.shape.breath && !reduced) {
-        const k = o.shape.breath * (1 + me);
+      if (A.breath && !reduced) {
+        const k = A.breath;
         tA[0] += Math.sin(t * 0.8 + i * 1.3) * k;
         tA[1] += Math.cos(t * 0.7 + i * 0.9) * k;
         tA[2] += Math.sin(t * 0.6 + i * 0.4) * k;
       }
-      if (o.shape.anim && !reduced) o.shape.anim(tA, T[i], t, i);
-      const x1 = tA[0] * cZ - tA[1] * sZ;
-      const y1 = tA[0] * sZ + tA[1] * cZ;
-      const x2 = x1 * cY + tA[2] * sY;
-      const z2 = -x1 * sY + tA[2] * cY;
+      if (A.anim && !reduced) A.anim(tA, TA[i], t, i);
+      tB[0] = Q[i3];
+      tB[1] = Q[i3 + 1];
+      tB[2] = Q[i3 + 2];
+      if (B.anim && !reduced) B.anim(tB, TB[i], t, i);
+      let x: number;
+      let y: number;
+      let z: number;
+      if (assemble) {
+        const g = G[i];
+        const p = clamp(mm - o.gd[g] * 0.55);
+        o.q[i] = p;
+        let s: number;
+        let f: number;
+        if (p < 0.42) {
+          f = easeIO(p / 0.42);
+          s = 1;
+        } else {
+          f = 1;
+          s = 1 - easeBack((p - 0.42) / 0.58);
+        }
+        const cx = GC[g * 3];
+        const cy = GC[g * 3 + 1];
+        const cz = GC[g * 3 + 2];
+        const rx0 = tB[0] - cx;
+        const ry0 = tB[1] - cy;
+        const rz0 = tB[2] - cz;
+        const az = o.ga[g * 2] * s;
+        const ay = o.ga[g * 2 + 1] * s;
+        const ca = Math.cos(az);
+        const sa = Math.sin(az);
+        const cb = Math.cos(ay);
+        const sb = Math.sin(ay);
+        const x1a = rx0 * ca - ry0 * sa;
+        const y1a = rx0 * sa + ry0 * ca;
+        const x2a = x1a * cb + rz0 * sb;
+        const z2a = -x1a * sb + rz0 * cb;
+        const bx = cx + x2a + o.go[g * 3] * s;
+        const by = cy + y1a + o.go[g * 3 + 1] * s;
+        const bz = cz + z2a + o.go[g * 3 + 2] * s;
+        if (p < 0.42) {
+          x = tA[0] + (bx - tA[0]) * f;
+          y = tA[1] + (by - tA[1]) * f;
+          z = tA[2] + (bz - tA[2]) * f;
+        } else {
+          x = bx;
+          y = by;
+          z = bz;
+        }
+      } else {
+        const q = easeIO(clamp(mm - o.delay[i] * 0.55));
+        o.q[i] = q;
+        const swirl = reduced ? 0 : Math.sin(Math.PI * q) * 0.65;
+        x = tA[0] + (tB[0] - tA[0]) * q + o.sw[i3] * swirl;
+        y = tA[1] + (tB[1] - tA[1]) * q + o.sw[i3 + 1] * swirl;
+        z = tA[2] + (tB[2] - tA[2]) * q + o.sw[i3 + 2] * swirl;
+      }
+      const x1 = x * cZ - y * sZ;
+      const y1 = x * sZ + y * cZ;
+      const x2 = x1 * cY + z * sY;
+      const z2 = -x1 * sY + z * cY;
       const y3 = y1 * cX - z2 * sX;
       const z3 = y1 * sX + z2 * cX;
       const wz = oz + z3 * S;
@@ -503,43 +404,59 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
     o.scr.r = U * s0 * 1.15;
     o.scr.d = d;
 
-    const fy = CY + (bob + U * 0.78) * s0 - lift;
-    const rx2 = U * (0.5 + 0.2 * me) * s0;
+    const fy = CY + (bob + U * (0.72 + 0.48 * me)) * s0 - lift;
+    const rx2 = U * (0.5 + 0.32 * me) * s0;
+    const ry2 = rx2 * 0.16;
     ctx.lineWidth = 1;
-    ctx.globalAlpha = fog * 0.3 * (1 - me * 0.4);
+    if (isC && me > 0.02) {
+      ctx.globalAlpha = fog * 0.8 * me;
+      ctx.strokeStyle = accent;
+      ctx.setLineDash([2, 6]);
+      ctx.lineDashOffset = reduced ? 0 : -t * 14;
+      ctx.beginPath();
+      ctx.ellipse(o.scr.x, fy, rx2, ry2, 0, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = fog * 0.25 * me;
+      ctx.strokeStyle = ink;
+      ctx.beginPath();
+      ctx.ellipse(o.scr.x, fy, rx2 * 1.4, ry2 * 1.4, 0, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = fog * 0.3 * (1 - me * 0.6);
     ctx.strokeStyle = ink;
     ctx.setLineDash([1, 5]);
     ctx.beginPath();
-    ctx.ellipse(o.scr.x, fy, rx2 * 0.8, rx2 * 0.13, 0, 0, TAU);
+    ctx.ellipse(o.scr.x, fy, rx2 * 0.8, ry2 * 0.8, 0, 0, TAU);
     ctx.stroke();
-    if (ad < 0.5 && me > 0.02) {
-      ctx.setLineDash([2, 6]);
-      ctx.lineDashOffset = reduced ? 0 : -t * 14;
-      ctx.globalAlpha = fog * 0.8 * me;
-      ctx.strokeStyle = accent;
-      ctx.beginPath();
-      ctx.ellipse(o.scr.x, fy, rx2, rx2 * 0.16, 0, 0, TAU);
-      ctx.stroke();
-    }
     ctx.setLineDash([]);
 
-    const drawSeg = (L: Uint16Array, col: string, al: number) => {
+    const qq = o.q;
+    const thr = assemble ? 0.42 : 0.96;
+    const seg = (L: Uint16Array, lo: boolean, col: string, al: number, lw: number) => {
       if (!L.length || al < 0.01) return;
       ctx.globalAlpha = al;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 0.7;
+      ctx.lineWidth = lw;
       ctx.beginPath();
       for (let k = 0; k < L.length; k += 2) {
-        ctx.moveTo(o.sx[L[k]], o.sy[L[k]]);
-        ctx.lineTo(o.sx[L[k + 1]], o.sy[L[k + 1]]);
+        const a = L[k];
+        const b = L[k + 1];
+        if (lo ? qq[a] > 0.04 || qq[b] > 0.04 : qq[a] < thr || qq[b] < thr) continue;
+        ctx.moveTo(o.sx[a], o.sy[a]);
+        ctx.lineTo(o.sx[b], o.sy[b]);
       }
       ctx.stroke();
     };
-    drawSeg(o.shape.L, ink, fog * 0.28);
-    drawSeg(o.shape.LR, accent, fog * 0.42);
+    const la = fog * 0.26;
+    const lb = fog * 0.52;
+    seg(A.L, true, ink, la, 0.7);
+    seg(A.LR, true, accent, la * 1.4, 0.8);
+    seg(B.L, false, ink, lb, 0.7);
+    seg(B.LR, false, accent, Math.min(1, lb * 1.6), 1);
 
     const base = 1.05 * s0;
-    const gh = ad < 1.5 ? clamp(Math.abs(dispVel) / 3) : 0;
+    const gh = isC || ad < 1.5 ? clamp(Math.abs(dispVel) / 3) : 0;
     if (gh > 0.03) {
       ctx.fillStyle = accent;
       for (let i = 0; i < N; i += 2) {
@@ -551,11 +468,11 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
     for (let pass = 0; pass < 2; pass += 1) {
       ctx.fillStyle = pass ? accent : ink;
       for (let i = 0; i < N; i += 1) {
-        const red = T[i] & RED;
+        const red = (me > 0.5 ? TB[i] : TA[i]) & RED;
         if (!!red !== !!pass) continue;
         const nz = clamp((o.ss[i] - 0.88) / 0.26);
         const sz = base * (1 + nz * 1.5) * (pass ? 1.25 : 1);
-        ctx.globalAlpha = fog * (0.32 + 0.68 * nz);
+        ctx.globalAlpha = fog * (0.32 + 0.68 * nz) * (pass ? 1 : 0.92);
         ctx.fillRect(o.sx[i] - sz / 2, o.sy[i] - sz / 2, sz, sz);
       }
     }
@@ -629,9 +546,15 @@ export function mountHallSea(canvas: HTMLCanvasElement, options: {
       if (delta > n / 2) delta -= n;
       target = Math.round(pos) + delta;
     },
-    setCount(next: number) {
-      count = Math.max(1, next);
-      makeBodies(count);
+    setCount(next: number, nextKeys: string[] = []) {
+      const n = Math.max(1, next);
+      const same =
+        n === count &&
+        nextKeys.length === keys.length &&
+        nextKeys.every((key, i) => key === keys[i]);
+      if (same) return;
+      count = n;
+      makeBodies(count, nextKeys);
       pos = ((Math.round(pos) % count) + count) % count;
       target = pos;
     },

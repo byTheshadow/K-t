@@ -73,6 +73,7 @@ export function WorldHall() {
       <HallSeaCanvas
         count={Math.max(1, worlds.length)}
         index={worlds.length ? activeIndex : 0}
+        keys={worlds.map((world) => world.id)}
         onIndex={(next) => {
           if (worlds.length && next !== activeIndex) setActiveIndex(next);
         }}

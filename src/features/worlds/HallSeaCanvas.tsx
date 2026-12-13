@@ -4,11 +4,13 @@ import { mountHallSea, type HallSeaHandle } from './hallSea';
 export function HallSeaCanvas({
   count,
   index,
+  keys,
   onIndex,
   pointer,
 }: {
   count: number;
   index: number;
+  keys: string[];
   onIndex: (index: number) => void;
   pointer: { x: number; y: number; tap: boolean };
 }) {
@@ -24,6 +26,7 @@ export function HallSeaCanvas({
     const engine = mountHallSea(canvas, {
       count: Math.max(1, count),
       index,
+      keys,
       reduced,
       onIndex: (next) => onIndexRef.current(next),
     });
@@ -34,9 +37,10 @@ export function HallSeaCanvas({
     };
   }, []);
 
+  const keySig = keys.join('\0');
   useEffect(() => {
-    engineRef.current?.setCount(Math.max(1, count));
-  }, [count]);
+    engineRef.current?.setCount(Math.max(1, count), keySig ? keySig.split('\0') : []);
+  }, [count, keySig]);
 
   useEffect(() => {
     engineRef.current?.setIndex(index);

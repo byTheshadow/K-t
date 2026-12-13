@@ -7,61 +7,17 @@ import {
   type BuiltinAppId,
 } from '../../data/appInstalls';
 import { SvgIcon } from '../../components/SvgIcon';
+import { StoreAppIcon } from './storeIcons';
 
 const POS: Record<string, string> = {
   message: '--x:4;--y:8;--s:46;--dx:2;--dy:8;--ds:16;--ax:6px;--ay:-10px;--ft:12s;--fd:0s',
-  roster: '--x:52;--y:20;--s:40;--dx:24;--dy:4;--ds:14;--ax:-8px;--ay:8px;--ft:11s;--fd:-1.3s',
-  time: '--x:8;--y:78;--s:44;--dx:40;--dy:2;--ds:13;--ax:9px;--ay:-6px;--ft:13s;--fd:-2s',
-  beautify: '--x:50;--y:92;--s:42;--dx:62;--dy:10;--ds:15;--ax:-6px;--ay:10px;--ft:10s;--fd:-.8s',
-  settings: '--x:24;--y:150;--s:48;--dx:78;--dy:18;--ds:14;--ax:4px;--ay:-12px;--ft:14s;--fd:-2.4s',
+  calendar: '--x:52;--y:18;--s:40;--dx:22;--dy:4;--ds:14;--ax:-8px;--ay:8px;--ft:11s;--fd:-1.3s',
+  settings: '--x:8;--y:74;--s:44;--dx:40;--dy:2;--ds:13;--ax:9px;--ay:-6px;--ft:13s;--fd:-2s',
+  roster: '--x:54;--y:88;--s:42;--dx:60;--dy:12;--ds:15;--ax:-6px;--ay:10px;--ft:10s;--fd:-.8s',
+  identity: '--x:10;--y:148;--s:40;--dx:78;--dy:8;--ds:13;--ax:4px;--ay:-12px;--ft:14s;--fd:-2.4s',
+  time: '--x:56;--y:156;--s:42;--dx:12;--dy:36;--ds:14;--ax:-7px;--ay:6px;--ft:12s;--fd:-1.6s',
+  lightcone: '--x:24;--y:214;--s:44;--dx:46;--dy:40;--ds:15;--ax:8px;--ay:-8px;--ft:13s;--fd:-3s',
 };
-
-function appArt(id: string) {
-  if (id === 'time') {
-    return (
-      <g>
-        <circle cx="50" cy="50" r="36" />
-        <path d="M50 50V26M50 50L67 60" />
-        <rect className="rf" x="47" y="12" width="6" height="6" />
-      </g>
-    );
-  }
-  if (id === 'roster') {
-    return (
-      <g>
-        <rect x="22" y="8" width="56" height="84" />
-        <path d="M30 24H70M30 32H56" />
-        <rect x="30" y="42" width="22" height="22" />
-        <rect className="rf" x="60" y="44" width="12" height="8" />
-      </g>
-    );
-  }
-  if (id === 'beautify') {
-    return (
-      <g>
-        <circle cx="42" cy="54" r="34" />
-        <circle cx="58" cy="46" r="30" strokeDasharray="3 3" />
-        <rect className="rf" x="66" y="10" width="16" height="16" />
-      </g>
-    );
-  }
-  if (id === 'settings') {
-    return (
-      <g>
-        <polygon points="52,22 84,38 76,76 40,80" />
-        <path d="M16 30L52 22M16 30L40 80" />
-        <rect className="rf" x="71" y="71" width="10" height="10" />
-      </g>
-    );
-  }
-  return (
-    <g>
-      <rect x="12" y="26" width="76" height="50" />
-      <path d="M12 26L50 56L88 26" />
-      <rect className="rf" x="72" y="32" width="11" height="14" />
-    </g>
-  );
-}
 
 export function WorldStore({
   worldName,
@@ -78,12 +34,18 @@ export function WorldStore({
 }) {
   const [filter, setFilter] = useState<'all' | keyof typeof APP_CATEGORIES>('all');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [dockOpen, setDockOpen] = useState(false);
   const pinned = useMemo(() => new Set(installs.filter((item) => item.enabled).map((item) => item.appId)), [installs]);
   const open = openId ? catalogEntry(openId) : undefined;
   const pinnedCount = String(pinned.size).padStart(2, '0');
 
   return (
     <div className="desk-store" role="dialog" aria-modal="true" aria-label="应用商店">
+      <div className="store-glow" aria-hidden="true">
+        <i className="g1" />
+        <i className="g2" />
+      </div>
+
       <nav className="store-nav">
         <b>应用商店</b>
         <button type="button" onClick={onClose} aria-label="关闭商店">
@@ -93,9 +55,19 @@ export function WorldStore({
 
       <header className="store-hero">
         <div className="store-orb" aria-hidden="true" />
+        <i className="store-fr a" aria-hidden="true" />
+        <i className="store-fr b" aria-hidden="true" />
+        <i className="store-vl a" aria-hidden="true" />
+        <i className="store-vl b" aria-hidden="true" />
+        <svg className="store-spark a" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 0C53 38 62 47 100 50 62 53 53 62 50 100 47 62 38 53 0 50 38 47 47 38 50 0Z" />
+        </svg>
+        <svg className="store-spark b" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 0C53 38 62 47 100 50 62 53 53 62 50 100 47 62 38 53 0 50 38 47 47 38 50 0Z" />
+        </svg>
         <h2 className="store-gt" aria-label="商店">
           <span>商</span>
-          <span>店</span>
+          <span className="b">店</span>
         </h2>
         <div className="store-go" aria-hidden="true">
           STORE
@@ -110,6 +82,7 @@ export function WorldStore({
           系在同一枚图钉上。
         </p>
         <span className="store-vt">All threads lead to one pin</span>
+        <span className="store-hint">↓ 抓住一件，钉入这个世界</span>
       </header>
 
       <div className="store-strip">
@@ -154,12 +127,12 @@ export function WorldStore({
           {BUILTIN_APPS.map((app, index) => (
             <article
               key={app.id}
-              className={`store-app fm-${app.frame}${pinned.has(app.id) ? ' on' : ''}${filter !== 'all' && app.category !== filter ? ' dim' : ''}`}
+              className={`store-app fm-${app.frame}${pinned.has(app.id) ? ' on' : ''}${filter !== 'all' && app.category !== filter ? ' dim' : ''}${app.icon === 'pending' ? ' is-pending' : ''}`}
               style={
                 {
                   '--ar': '1',
                   ...Object.fromEntries(
-                    POS[app.id].split(';').map((part) => {
+                    (POS[app.id] ?? POS.message).split(';').map((part) => {
                       const [key, value] = part.split(':');
                       return [key, value];
                     }),
@@ -171,12 +144,11 @@ export function WorldStore({
                 <span className="store-mi">
                   <span>
                     No-{String(index + 1).padStart(3, '0')} · {APP_CATEGORIES[app.category]}
+                    {app.icon === 'pending' ? ' · 待参考' : ''}
                   </span>
                 </span>
                 <span className="store-art">
-                  <svg className="store-ico" viewBox="0 0 100 100" aria-hidden="true">
-                    {appArt(app.id)}
-                  </svg>
+                  <StoreAppIcon appId={app.id} />
                 </span>
                 <span className="store-nm">{app.name}</span>
                 <span className="store-en">{app.latin}</span>
@@ -206,17 +178,29 @@ export function WorldStore({
         </ol>
       </section>
 
-      <aside className="store-dock">
-        <div>
-          <i className="store-dock-pin" aria-hidden="true" />
+      <aside className={`store-dock${dockOpen ? ' is-open' : ''}`}>
+        <div className="store-dock-pane" id="store-dock-pane" aria-hidden={!dockOpen}>
           <div>
             <small>世界</small>
             <b>{worldName}</b>
+            <span>
+              <em>{pinnedCount}</em>已钉入
+            </span>
+            <button type="button" className="store-dock-fold" onClick={() => setDockOpen(false)}>
+              收起
+            </button>
           </div>
         </div>
-        <span>
-          <em>{pinnedCount}</em>已钉入
-        </span>
+        <button
+          type="button"
+          className="store-dock-fab"
+          aria-expanded={dockOpen}
+          aria-controls="store-dock-pane"
+          onClick={() => setDockOpen((open) => !open)}
+        >
+          <i className="store-dock-pin" aria-hidden="true" />
+          <span>{dockOpen ? '收起' : '钉'}</span>
+        </button>
       </aside>
 
       {open ? (
@@ -231,9 +215,7 @@ export function WorldStore({
               </button>
             </div>
             <div className="store-sg">
-              <svg viewBox="0 0 100 100" aria-hidden="true">
-                {appArt(open.id)}
-              </svg>
+              <StoreAppIcon appId={open.id} />
               <div>
                 <h3>{open.name}</h3>
                 <i>{open.latin}</i>
