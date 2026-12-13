@@ -19,6 +19,7 @@ import { CastSection, SeedsSection } from './characterSections';
 import { ResultSection } from './resultSection';
 import { DirectionPlot, WorldForgeAmbience } from './createWorldAtmosphere';
 import { generateWorldFromCharacters, toDraftLoreEntries } from '../../services/ai/worldGenerator';
+import { persistCreatedWorld } from './persistCreatedWorld';
 import '../../styles/world-creation.css';
 
 const DECODE_POOL = '意识之海世界时界序构象人物';
@@ -87,7 +88,8 @@ function seedsSignature(seeds: CharacterDraft[], hint: string): string {
 export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(createDraft);
-  const [notice, setNotice] = useState('草案尚未确认，不会保存为正式世界。');
+  const [notice, setNotice] = useState('草案尚未确认。最后一步将写入本地并进入世界。');
+  const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [apiState, setApiState] = useState<WorldApiState>({
     status: 'idle',
@@ -141,7 +143,7 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   const brief = briefFor(section, draft.mode);
   const clock = worldNow(draft.calendar, originRef.current, now.getTime());
   const headline = useDecodedText(meta.name, !reducedMotion);
-  const busy = apiState.status === 'loading';
+  const busy = apiState.status === 'loading' || saving;
 
   /* ── 左侧实时构图模型 ── */
 
@@ -322,7 +324,7 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
 
   const nextLabel = (() => {
     if (draft.step < 0) return '按此方向开始';
-    if (draft.step >= totalSteps - 1) return '确认规则仍待定（仅预览）';
+    if (draft.step >= totalSteps - 1) return saving ? '正在写入…' : '写入并进入世界';
     if (draft.mode === 'characters-to-world' && section === 'seeds') {
       const currentSig = seedsSignature(draft.seeds, draft.seed);
       return currentSig !== lastApiSigRef.current || !draft.text.bg.trim()
@@ -345,7 +347,17 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
       return;
     }
     if (draft.step >= totalSteps - 1) {
-      setNotice('正式落盘与进入世界流程尚待确认；当前只停留在草案预览阶段，不会写入正式世界。');
+      if (saving) return;
+      setSaving(true);
+      setNotice('正在把草案写入本地世界…');
+      void persistCreatedWorld(draft)
+        .then((world) => {
+          navigate(`/world/${world.id}`);
+        })
+        .catch((error: unknown) => {
+          setSaving(false);
+          setNotice(error instanceof Error ? error.message : '写入失败，世界没有保存。');
+        });
       return;
     }
 
@@ -363,7 +375,8 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   }
 
   function retreat() {
-    if (busy) {
+    if (saving) return;
+    if (apiState.status === 'loading') {
       cancelApiCall();
     }
     if (draft.step < 0) {
@@ -374,7 +387,15 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
   }
 
   const taskBanner = useMemo(() => {
-    if (busy) {
+    if (saving) {
+      return {
+        ok: false,
+        title: '正在写入世界',
+        note: '草案正在写入本机 IndexedDB，完成后会直接进入该世界的空桌面。',
+        state: '写入中',
+      };
+    }
+    if (apiState.status === 'loading') {
       return {
         ok: false,
         title: '正在调用 API 创造世界',
@@ -404,10 +425,11 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
       note: section === 'entry' ? brief.note : notice,
       state: brief.state,
     };
-  }, [busy, section, draft.mode, draft.text.bg, canLeaveSeeds, brief, notice]);
+  }, [saving, apiState.status, section, draft.mode, draft.text.bg, canLeaveSeeds, brief, notice]);
 
   const dockStatus = (() => {
-    if (busy) return '正在调用 API 创造世界…';
+    if (saving) return '正在写入本地并准备进入世界';
+    if (apiState.status === 'loading') return '正在调用 API 创造世界…';
     if (section === 'entry') {
       return draft.mode === 'characters-to-world' ? '角色生成世界：先填角色卡，再调用 API 创造世界' : '世界生成角色：先写世界观背景，再整理角色';
     }
@@ -427,7 +449,7 @@ export function CreateWorld({ onCancel }: { onCancel: () => void }) {
     if (section === 'cast') return `已选入 ${draft.selected.length} 位候选角色`;
     if (section === 'seeds') return `${draft.seeds.filter((item) => item.name.trim()).length} 位种子角色`;
     if (section === 'self') return draft.identity.mode === 'later' ? '身份留待进入世界后决定' : '已填写当前世界身份';
-    return '草案预览 · 尚未写入正式世界';
+    return saving ? '正在写入本地并准备进入世界' : '草案预览 · 确认后写入并进入世界';
   })();
 
   const sectionBody = (() => {

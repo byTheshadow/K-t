@@ -1,5 +1,13 @@
 import { db, type LocalSetting } from './db';
 import { defaultTheme, type AppTheme } from '../services/theme/theme';
+import {
+  DEFAULT_LOADING_THEME,
+  LOADING_THEME_KEY,
+  normalizeLoadingThemeId,
+  readLoadingThemeCache,
+  writeLoadingThemeCache,
+  type LoadingThemeId,
+} from '../features/loading/loadingThemes';
 
 export type AiEndpointSetting = {
   provider: string;
@@ -42,3 +50,18 @@ export async function readTheme(): Promise<AppTheme> {
 export async function writeTheme(value: AppTheme): Promise<void> {
   await writeSetting('appearance.theme', value);
 }
+
+export async function readLoadingTheme(): Promise<LoadingThemeId> {
+  const stored = await readSetting<unknown>(LOADING_THEME_KEY, readLoadingThemeCache());
+  const id = normalizeLoadingThemeId(stored);
+  writeLoadingThemeCache(id);
+  return id;
+}
+
+export async function writeLoadingTheme(value: LoadingThemeId): Promise<void> {
+  const id = normalizeLoadingThemeId(value);
+  writeLoadingThemeCache(id);
+  await writeSetting(LOADING_THEME_KEY, id);
+}
+
+export { DEFAULT_LOADING_THEME, type LoadingThemeId };

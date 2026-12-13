@@ -3,6 +3,7 @@ import { storageError } from './dataMaintenance';
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
+const EXTRA_TABLES = ['appInstalls'] as const;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 type EncodedMedia = Omit<MediaRecord, 'blob' | 'thumbnailBlob'> & { blob: string; thumbnailBlob?: string };
@@ -23,6 +24,7 @@ function base64ToBlob(encoded: string, mimeType: string): Blob {
 export async function exportBackup(): Promise<Blob> {
   const tables: Record<string, unknown[]> = {};
   for (const name of TABLES) tables[name] = await db[name].toArray();
+  for (const name of EXTRA_TABLES) tables[name] = await db[name].toArray();
   const media: EncodedMedia[] = [];
   let bytes = 0;
   for (const id of await db.media.toCollection().primaryKeys()) {
@@ -40,6 +42,7 @@ function records<T>(backup: Backup, name: string): T[] { return backup.tables[na
 function validBackup(backup: Backup): boolean {
   if (!backup || backup.format !== 'kt-local-backup' || backup.version !== 2 || !backup.tables ||
       !Array.isArray(backup.media) || TABLES.some((name) => !Array.isArray(backup.tables[name]))) return false;
+  if (backup.tables.appInstalls !== undefined && !Array.isArray(backup.tables.appInstalls)) return false;
   const worlds = new Set(records<WorldRecord>(backup, 'worlds').map((x) => x.id));
   const characters = new Map(records<CharacterRecord>(backup, 'characters').map((x) => [x.id, x.worldId]));
   const sessions = new Map(records<SessionRecord>(backup, 'sessions').map((x) => [x.id, x]));
@@ -63,7 +66,12 @@ function validBackup(backup: Backup): boolean {
   for (const name of ['memories', 'worldBook', 'knowledge'] as const) {
     if (records<{ worldId: string; characterId: string }>(backup, name).some((x) => characters.get(x.characterId) !== x.worldId)) return false;
   }
-  return records<{ worldId: string }>(backup, 'identities').every((x) => worlds.has(x.worldId));
+  if (!records<{ worldId: string }>(backup, 'identities').every((x) => worlds.has(x.worldId))) return false;
+  const installs = backup.tables.appInstalls;
+  if (Array.isArray(installs) && installs.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -89,11 +97,13 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
     });
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
-  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.media as Table<unknown, string>];
+  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
     await db.transaction('rw', tables, async () => {
       for (const table of tables) await table.clear();
       for (const name of TABLES) await (db[name] as Table<unknown, string>).bulkAdd(parsed.tables[name]);
+      const installs = parsed.tables.appInstalls;
+      if (Array.isArray(installs) && installs.length) await db.appInstalls.bulkAdd(installs as never[]);
       await db.media.bulkAdd(media);
     });
   } catch (error) { throw storageError(error); }

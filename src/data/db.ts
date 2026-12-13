@@ -10,7 +10,47 @@ export type WorldCalendar = {
   anchor: { realUnixMs: number; worldTick: string };
   rate: { worldTicks: number; realMilliseconds: number };
 };
-export type WorldRecord = { id: string; name: string; description: string; createdAt: number; updatedAt: number; themeId: string; calendar?: WorldCalendar };
+export type WorldThemeTokens = {
+  paper: string;
+  surface?: string;
+  accent: string;
+  ink: string;
+  inkMuted?: string;
+  line?: string;
+  radius?: 'none' | 'soft' | 'round';
+  border?: 'hair' | 'ink' | 'heavy';
+  texture?: 'plain' | 'grain' | 'grid' | 'wash';
+  font?: 'product' | 'serif' | 'mono';
+  wallpaper?: 'void' | 'lattice' | 'tide' | 'constellation';
+  shell?: 'pin' | 'starfield';
+  fill?: 'empty' | 'furnished';
+};
+
+export type WorldRecord = {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+  themeId: string;
+  calendar?: WorldCalendar;
+  theme?: WorldThemeTokens;
+  timeEngine?: unknown;
+  loreEntries?: Array<{ id: string; keys: string[]; content: string; ai?: boolean }>;
+  places?: string[];
+};
+
+export type AppInstallRecord = {
+  id: string;
+  worldId: string;
+  appId: string;
+  enabled: boolean;
+  displayName: string;
+  x: number;
+  y: number;
+  createdAt: number;
+  updatedAt: number;
+};
 export type WorldIdentity = { id: string; worldId: string; name: string; profile: string; updatedAt: number };
 export type CharacterRecord = { id: string; worldId: string; name: string; profile: string; avatarMediaId?: string; createdAt: number; updatedAt: number };
 export type SessionRecord = { id: string; worldId: string; characterId: string; conversationType: ConversationType; title: string; createdAt: number; updatedAt: number };
@@ -30,6 +70,7 @@ class KtDatabase extends Dexie {
   knowledge!: EntityTable<PrivateEntry, 'id'>;
   media!: EntityTable<MediaRecord, 'id'>;
   settings!: EntityTable<LocalSetting, 'key'>;
+  appInstalls!: EntityTable<AppInstallRecord, 'id'>;
 
   constructor() {
     super('kt-worlds');
@@ -45,6 +86,19 @@ class KtDatabase extends Dexie {
       knowledge: 'id, worldId, characterId, [worldId+characterId], updatedAt',
       media: 'id, worldId, createdAt',
       settings: 'key, updatedAt',
+    });
+    this.version(3).stores({
+      worlds: 'id, name, createdAt, updatedAt',
+      identities: 'id, worldId',
+      characters: 'id, worldId, updatedAt',
+      sessions: 'id, worldId, characterId, [worldId+characterId+conversationType], updatedAt',
+      messages: 'id, worldId, characterId, sessionId, [worldId+characterId+conversationType+sessionId+createdAt], createdAt',
+      memories: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      worldBook: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      knowledge: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      media: 'id, worldId, createdAt',
+      settings: 'key, updatedAt',
+      appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
     });
   }
 }

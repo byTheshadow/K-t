@@ -1,17 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import type { ComponentType } from 'react';
+import { DEFAULT_LOADING_THEME, type LoadingThemeId } from './loadingThemes';
+import { AwakeningLoading } from './AwakeningLoading';
 
 type LoadingProps = { error?: string; onRetry?: () => void };
 
-export const loadingThemes = {
-  'quantum-001': { Component: QuantumLoading, label: 'No-001 · 量子回响' },
-} satisfies Record<string, { Component: ComponentType<LoadingProps>; label: string }>
-
-export type LoadingThemeId = keyof typeof loadingThemes;
+const loadingThemes: Record<LoadingThemeId, { Component: ComponentType<LoadingProps> }> = {
+  'quantum-001': { Component: QuantumLoading },
+  'awakening-002': { Component: AwakeningLoading },
+};
 
 export function LoadingScreen({ themeId, error, onRetry }: { themeId: LoadingThemeId; error?: string; onRetry?: () => void }) {
-  const Theme = loadingThemes[themeId]?.Component ?? loadingThemes['quantum-001'].Component;
+  const Theme = loadingThemes[themeId]?.Component ?? loadingThemes[DEFAULT_LOADING_THEME].Component;
   return <Theme error={error} onRetry={onRetry} />;
 }
 
