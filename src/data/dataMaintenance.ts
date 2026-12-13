@@ -1,8 +1,11 @@
 import { db } from './db';
+import { purgeMediaIds, revokeMediaObjectUrls } from '../services/media/imageStorage';
 
 const privateTables = [db.memories, db.worldBook, db.knowledge] as const;
 
 export async function deleteWorld(worldId: string): Promise<void> {
+  const mediaIds = (await db.media.where('worldId').equals(worldId).primaryKeys()).map(String);
+  revokeMediaObjectUrls(mediaIds);
   await db.transaction('rw', [db.worlds, db.identities, db.characters, db.sessions, db.messages, db.media, db.appInstalls, ...privateTables], async () => {
     await Promise.all([
       db.identities.where('worldId').equals(worldId).delete(),
@@ -17,23 +20,37 @@ export async function deleteWorld(worldId: string): Promise<void> {
   });
 }
 
-/** Remove unreferenced media globally, or only within a selected world. */
-export async function removeOrphanMedia(worldId?: string): Promise<number> {
-  return db.transaction('rw', db.characters, db.messages, db.media, async () => {
-    const referenced = new Set<string>();
-    await db.characters.each((character) => {
-      if (character.avatarMediaId) referenced.add(character.avatarMediaId);
-    });
-    await db.messages.each((message) => {
-      for (const id of message.mediaIds ?? []) referenced.add(id);
-    });
-    const orphans: string[] = [];
-    await db.media.each((media) => {
-      if ((!worldId || media.worldId === worldId) && !referenced.has(media.id)) orphans.push(media.id);
-    });
-    await db.media.bulkDelete(orphans);
-    return orphans.length;
+export async function referencedMediaIds(worldId?: string): Promise<Set<string>> {
+  const referenced = new Set<string>();
+  await db.characters.each((character) => {
+    if (worldId && character.worldId !== worldId) return;
+    if (character.avatarMediaId) referenced.add(character.avatarMediaId);
   });
+  await db.messages.each((message) => {
+    if (worldId && message.worldId !== worldId) return;
+    for (const id of message.mediaIds ?? []) referenced.add(id);
+  });
+  return referenced;
+}
+
+/** Remove unreferenced media globally, or only within a selected world. Blobs are dropped from IndexedDB. */
+export async function removeOrphanMedia(worldId?: string): Promise<number> {
+  const referenced = await referencedMediaIds(worldId);
+  const orphans: string[] = [];
+  await db.media.each((media) => {
+    if ((!worldId || media.worldId === worldId) && !referenced.has(media.id)) orphans.push(media.id);
+  });
+  if (!orphans.length) return 0;
+  await purgeMediaIds(worldId, orphans);
+  return orphans.length;
+}
+
+export async function deleteMessageMediaForWorld(worldId: string): Promise<void> {
+  const ids: string[] = [];
+  await db.messages.where('worldId').equals(worldId).each((message) => {
+    for (const id of message.mediaIds ?? []) ids.push(id);
+  });
+  await purgeMediaIds(worldId, ids);
 }
 
 export function storageError(error: unknown): Error {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { prepareImage } from '../../services/media/imageStorage';
 import { blankCharacter, type CharacterDraft } from './worldCreationContent';
 import type { Draft, Patch } from './worldDraft';
 import { deriveCandidates } from './worldDerive';
@@ -55,19 +56,30 @@ function CharacterForm({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const relations = value.relations;
+  const [portraitError, setPortraitError] = useState('');
+  const [portraitBusy, setPortraitBusy] = useState(false);
 
-  function handleFileChange(file?: File) {
+  async function handleFileChange(file?: File) {
     if (!file) return;
-    const nextUrl = URL.createObjectURL(file);
-    onReplacePortrait(value.portraitUrl, nextUrl);
-    onChange({ ...value, portraitUrl: nextUrl });
-    if (fileRef.current) fileRef.current.value = '';
+    setPortraitError('');
+    setPortraitBusy(true);
+    try {
+      const prepared = await prepareImage(file);
+      const nextUrl = URL.createObjectURL(prepared.blob);
+      onReplacePortrait(value.portraitUrl, nextUrl);
+      onChange({ ...value, portraitUrl: nextUrl, portraitPrepared: prepared });
+    } catch (error) {
+      setPortraitError(error instanceof Error ? error.message : '图片无法使用。');
+    } finally {
+      setPortraitBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
   }
 
   function clearPortrait() {
-    if (!value.portraitUrl) return;
+    if (!value.portraitUrl && !value.portraitPrepared) return;
     onReplacePortrait(value.portraitUrl, '');
-    onChange({ ...value, portraitUrl: '' });
+    onChange({ ...value, portraitUrl: '', portraitPrepared: undefined });
   }
 
   return (
@@ -79,18 +91,20 @@ function CharacterForm({
             <button
               type="button"
               className="wf-btn wf-btn-line wf-btn-sm"
+              disabled={portraitBusy}
               onClick={() => fileRef.current?.click()}
             >
               <SvgIcon name="image" />
-              {value.portraitUrl ? '更换图片' : '上传图片'}
+              {portraitBusy ? '压缩中…' : value.portraitUrl ? '更换图片' : '上传图片'}
             </button>
             {value.portraitUrl ? (
-              <button type="button" className="wf-lnk" onClick={clearPortrait}>
+              <button type="button" className="wf-lnk" onClick={clearPortrait} disabled={portraitBusy}>
                 移除
               </button>
             ) : null}
           </div>
-          <small className="wf-st-portrait-note">仅作本地预览，确认创建世界前不写入本地媒体库。</small>
+          <small className="wf-st-portrait-note">进入应用前会压缩；确认创建后写入本地媒体库。删除即从库中去掉原图与缩略图。</small>
+          {portraitError ? <small className="wf-st-portrait-note">{portraitError}</small> : null}
           <input
             ref={fileRef}
             type="file"

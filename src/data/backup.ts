@@ -1,5 +1,6 @@
 import { db, type MediaRecord, type WorldRecord, type CharacterRecord, type SessionRecord, type MessageRecord } from './db';
 import { storageError } from './dataMaintenance';
+import { prepareImage, revokeMediaObjectUrls } from '../services/media/imageStorage';
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
@@ -89,16 +90,27 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
 
   let media: MediaRecord[];
   try {
-    media = parsed.media.map((row) => {
+    media = await Promise.all(parsed.media.map(async (row) => {
       const blob = base64ToBlob(row.blob, row.mimeType);
-      const thumbnailBlob = row.thumbnailBlob ? base64ToBlob(row.thumbnailBlob, 'image/webp') : undefined;
       if (blob.size !== row.byteSize || blob.size > MAX_MEDIA_BYTES) throw new Error('图片大小不匹配。');
-      return { ...row, blob, thumbnailBlob };
-    });
+      const prepared = await prepareImage(blob);
+      return {
+        id: row.id,
+        worldId: row.worldId,
+        blob: prepared.blob,
+        thumbnailBlob: prepared.thumbnailBlob,
+        mimeType: prepared.mimeType,
+        byteSize: prepared.byteSize,
+        width: prepared.width,
+        height: prepared.height,
+        createdAt: row.createdAt,
+      };
+    }));
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
   const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
+    revokeMediaObjectUrls((await db.media.toCollection().primaryKeys()).map(String));
     await db.transaction('rw', tables, async () => {
       for (const table of tables) await table.clear();
       for (const name of TABLES) await (db[name] as Table<unknown, string>).bulkAdd(parsed.tables[name]);

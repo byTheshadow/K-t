@@ -1,4 +1,5 @@
 import { db, type AppInstallRecord } from './db';
+import { deleteMessageMediaForWorld } from './dataMaintenance';
 
 export const APP_CATEGORIES = {
   story: '故事',
@@ -134,6 +135,7 @@ export async function hideApp(worldId: string, appId: string) {
 
 export async function clearAppData(worldId: string, appId: string) {
   if (appId === 'message') {
+    await deleteMessageMediaForWorld(worldId);
     await db.transaction('rw', db.sessions, db.messages, async () => {
       await db.sessions.where('worldId').equals(worldId).delete();
       await db.messages.where('worldId').equals(worldId).delete();

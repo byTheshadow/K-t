@@ -1,7 +1,7 @@
-import { commitWorldBundle } from '../../data/worldRepository';
-import type { CharacterRecord, WorldIdentity, WorldRecord } from '../../data/db';
+import { db, type CharacterRecord, type WorldIdentity, type WorldRecord } from '../../data/db';
 import { storageError } from '../../data/dataMaintenance';
 import { readTheme } from '../../data/settingsRepository';
+import { mediaRecordFromPrepared } from '../../services/media/imageStorage';
 import { worldThemeFromGlobal } from '../../services/theme/theme';
 import type { Draft } from './worldDraft';
 import type { CharacterDraft } from './worldCreationContent';
@@ -21,15 +21,6 @@ export async function persistCreatedWorld(draft: Draft): Promise<WorldRecord> {
       : draft.seeds.filter((item) => item.name.trim());
 
   const worldId = crypto.randomUUID();
-  const characters: CharacterRecord[] = seeds.map((item) => ({
-    id: crypto.randomUUID(),
-    worldId,
-    name: item.name.trim() || '未命名',
-    profile: profileOf(item),
-    createdAt: now,
-    updatedAt: now,
-  }));
-
   const identity: WorldIdentity | undefined =
     draft.identity.mode === 'later' && !draft.identity.name.trim()
       ? undefined
@@ -57,8 +48,31 @@ export async function persistCreatedWorld(draft: Draft): Promise<WorldRecord> {
   };
 
   try {
-    return await commitWorldBundle({ world, identity, characters });
+    await db.transaction('rw', db.worlds, db.identities, db.characters, db.media, async () => {
+      await db.worlds.put(world);
+      if (identity) await db.identities.put(identity);
+      const characters: CharacterRecord[] = [];
+      for (const item of seeds) {
+        let avatarMediaId: string | undefined;
+        if (item.portraitPrepared) {
+          const record = mediaRecordFromPrepared(worldId, item.portraitPrepared);
+          await db.media.add(record);
+          avatarMediaId = record.id;
+        }
+        characters.push({
+          id: crypto.randomUUID(),
+          worldId,
+          name: item.name.trim() || '未命名',
+          profile: profileOf(item),
+          avatarMediaId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      if (characters.length) await db.characters.bulkPut(characters);
+    });
   } catch (error) {
     throw storageError(error);
   }
+  return world;
 }

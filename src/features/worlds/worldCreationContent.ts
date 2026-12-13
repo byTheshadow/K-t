@@ -1,3 +1,4 @@
+import type { PreparedImage } from '../../services/media/imageStorage';
 import type { WorldGenerationMode } from './worldGeneration';
 
 export type SectionKey = 'entry' | 'world' | 'time' | 'cast' | 'seeds' | 'self' | 'result';
@@ -75,6 +76,7 @@ export type CharacterDraft = {
   id: string;
   name: string;
   portraitUrl: string;
+  portraitPrepared?: PreparedImage;
   appearance: string;
   background: string;
   notes: string;

@@ -45,7 +45,6 @@ export function WorldHall() {
 
   const activeWorld = worlds[activeIndex];
   const title = activeWorld?.name ?? '尚未浮现';
-  const description = activeWorld?.description || '这里还没有世界，海面正在等待第一个世界。';
   const clock = now.toLocaleTimeString('zh-CN', { hour12: false });
 
   return (
@@ -89,20 +88,12 @@ export function WorldHall() {
       <div className="hall-hud hall-clock">
         <b>{clock}</b>
         <span>世界时钟</span>
+        <button type="button" className="hall-settings" onClick={() => navigate('/settings')}>
+          设置
+        </button>
       </div>
       <div className="hall-hud hall-title" aria-live="polite">
-        <span className="hall-no">{activeWorld ? `No-${String(activeIndex + 1).padStart(3, '0')}` : 'No-000'}</span>
         <h1>{title}</h1>
-        <span className="hall-en">{activeWorld ? 'A world waiting for your first word' : 'A world has not surfaced yet'}</span>
-      </div>
-      <div className="hall-hud hall-note">
-        <p>{description}</p>
-        {activeWorld ? (
-          <div className="hall-meta">
-            <span>WORLD / {String(activeIndex + 1).padStart(3, '0')}</span>
-            <span>LOCAL</span>
-          </div>
-        ) : null}
       </div>
       <div className="hall-dock">
         {worlds.length && activeWorld ? (
