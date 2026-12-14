@@ -2,6 +2,7 @@ import type { MessageRecord } from '../../data/db';
 import { useImageObjectUrl } from '../../services/media/useImageObjectUrl';
 import { LocationSketch } from './LocationSketch';
 import { StickerArt } from './stickerPack';
+import { GiftMark } from './GiftMark';
 
 function Waveform({ durationMs }: { durationMs?: number }) {
   const bars = 18;
@@ -59,8 +60,8 @@ function CardBubble({ row }: { row: MessageRecord }) {
   }
   if (card === 'gift') {
     return (
-      <div className="msg-card">
-        <em>礼物</em>
+      <div className="msg-card is-gift">
+        <GiftMark />
         <strong>{row.payload?.title || '一份礼物'}</strong>
         {row.payload?.note ? <p>{row.payload.note}</p> : null}
       </div>

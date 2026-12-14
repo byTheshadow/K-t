@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { MessageKindId, MessagePayload, MessageRecord, StickerRecord } from '../../data/db';
 import { addSticker, listStickers, removeSticker } from '../../data/stickerRepository';
 import { useImageObjectUrl } from '../../services/media/useImageObjectUrl';
 import { SvgIcon } from '../../components/SvgIcon';
+import { GiftMark } from './GiftMark';
+import { TickTabs } from './TickTabs';
 
 export type ComposeInput = {
   kind: MessageKindId;
@@ -14,7 +17,18 @@ export type ComposeInput = {
   status?: MessageRecord['status'];
 };
 
-type Sheet = 'none' | 'menu' | 'sticker' | 'pay' | 'gift' | 'food' | 'loc' | 'vtext' | 'itext';
+type Mode = 'text' | 'voice' | 'image' | 'sticker' | 'pay' | 'gift' | 'food' | 'loc';
+
+const MODES: Array<{ id: Mode; label: string }> = [
+  { id: 'text', label: '文字' },
+  { id: 'voice', label: '语音' },
+  { id: 'image', label: '图片' },
+  { id: 'sticker', label: '表情' },
+  { id: 'pay', label: '转账' },
+  { id: 'gift', label: '礼物' },
+  { id: 'food', label: '外卖' },
+  { id: 'loc', label: '地点' },
+];
 
 function StickerTile({
   worldId,
@@ -40,6 +54,27 @@ function StickerTile({
   );
 }
 
+function placeholderFor(mode: Mode, name: string, fallback: string) {
+  switch (mode) {
+    case 'voice':
+      return '说出口的话…发出去就是语音';
+    case 'image':
+      return '照片里能看见什么…发出去就是图片';
+    case 'gift':
+      return `送给 ${name} 的是什么`;
+    case 'food':
+      return '点了什么';
+    case 'loc':
+      return '在什么地方';
+    case 'pay':
+      return '转账说明（可空）';
+    case 'sticker':
+      return '点一张表情发出去，或导入';
+    default:
+      return fallback;
+  }
+}
+
 export function Composer({
   worldId,
   name,
@@ -63,308 +98,217 @@ export function Composer({
   onCompose: (input: ComposeInput) => Promise<void>;
   onAskReply: () => Promise<void>;
 }) {
-  const [sheet, setSheet] = useState<Sheet>('none');
+  const [mode, setMode] = useState<Mode>('text');
   const [amount, setAmount] = useState('20');
-  const [note, setNote] = useState('');
-  const [title, setTitle] = useState('');
   const [stickers, setStickers] = useState<StickerRecord[]>([]);
   const [notice, setNotice] = useState('');
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (sheet !== 'sticker') return;
+    if (mode !== 'sticker') return;
     void listStickers(worldId).then(setStickers);
-  }, [sheet, worldId]);
+  }, [mode, worldId]);
 
-  function close() {
-    setSheet('none');
-    setNotice('');
-  }
-
-  async function sendText() {
-    const text = draft.trim();
-    if (!text) return;
+  function clearDraft() {
     onDraft('');
     if (areaRef.current) areaRef.current.style.height = 'auto';
-    await onCompose({
-      kind: 'text',
-      text,
-      quotedMessageId: quote?.id,
-      payload: quote ? { quotedText: quote.text } : undefined,
-      wantReply: false,
-      status: 'sent',
-    });
   }
 
-  async function sendCard(input: ComposeInput) {
-    await onCompose(input);
-    setTitle('');
-    setNote('');
-    close();
+  async function sendNow() {
+    const text = draft.trim();
+    const quoted = quote ? { quotedMessageId: quote.id, payload: { quotedText: quote.text } as MessagePayload } : {};
+    if (mode === 'sticker') return;
+    if (mode === 'pay') {
+      await onCompose({
+        kind: 'card',
+        payload: { card: 'transfer', amount, note: text, status: 'pending', ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+      clearDraft();
+      return;
+    }
+    if (!text) return;
+    if (mode === 'voice') {
+      await onCompose({
+        kind: 'voice_text',
+        payload: { transcript: text, durationMs: Math.min(12000, 800 + text.length * 80), ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+    } else if (mode === 'image') {
+      await onCompose({
+        kind: 'image_text',
+        payload: { description: text, ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+    } else if (mode === 'gift') {
+      await onCompose({
+        kind: 'card',
+        payload: { card: 'gift', title: text, ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+    } else if (mode === 'food') {
+      await onCompose({
+        kind: 'card',
+        payload: { card: 'food', title: text, merchant: '附近一家店', eta: '35 分钟', ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+    } else if (mode === 'loc') {
+      await onCompose({
+        kind: 'card',
+        payload: { card: 'location', title: text, ...quoted.payload },
+        quotedMessageId: quoted.quotedMessageId,
+        wantReply: false,
+        status: 'sent',
+      });
+    } else {
+      await onCompose({
+        kind: 'text',
+        text,
+        quotedMessageId: quoted.quotedMessageId,
+        payload: quoted.payload,
+        wantReply: false,
+        status: 'sent',
+      });
+    }
+    clearDraft();
   }
+
+  const canSend = mode === 'pay' || (mode !== 'sticker' && Boolean(draft.trim()));
 
   return (
-    <>
-      {sheet !== 'none' ? (
-        <div className="msg-sheet" role="dialog" aria-modal="true" aria-label="聊天附件">
-          <div className="msg-sheet-bar">
-            <strong>
-              {sheet === 'menu'
-                ? '发送'
-                : sheet === 'sticker'
-                  ? '表情包'
-                  : sheet === 'pay'
-                    ? '转账'
-                    : sheet === 'gift'
-                      ? '礼物'
-                      : sheet === 'food'
-                        ? '外卖'
-                        : sheet === 'loc'
-                          ? '地点'
-                          : sheet === 'vtext'
-                            ? '语音'
-                            : '图片'}
-            </strong>
-            <button type="button" onClick={close} aria-label="关闭">
-              ×
+    <form
+      className={'msg-dock is-' + mode}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void sendNow();
+      }}
+    >
+      {quote ? (
+        <div className="msg-quote-bar">
+          <span>引用：{quote.text}</span>
+          <button type="button" onClick={onClearQuote} aria-label="取消引用">
+            ×
+          </button>
+        </div>
+      ) : null}
+      <TickTabs value={mode} items={MODES} label="发送方式" onChange={(id) => setMode(id as Mode)} />
+      <AnimatePresence initial={false}>
+        {mode === 'sticker' ? (
+          <motion.div
+            key="sticker"
+            className="msg-tray"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22 }}
+          >
+            <div className="msg-stks">
+              {stickers.map((item) => (
+                <StickerTile
+                  key={item.id}
+                  worldId={worldId}
+                  sticker={item}
+                  onSend={() =>
+                    void onCompose({
+                      kind: 'sticker',
+                      payload: { stickerId: item.id, stickerMediaId: item.mediaId, title: item.name },
+                      wantReply: false,
+                      status: 'sent',
+                    })
+                  }
+                  onRemove={() =>
+                    void removeSticker(worldId, item.id).then(() => listStickers(worldId).then(setStickers))
+                  }
+                />
+              ))}
+            </div>
+            <button type="button" className="msg-text-btn" onClick={() => importRef.current?.click()}>
+              导入表情包
             </button>
-          </div>
-          {sheet === 'menu' ? (
-            <div className="msg-grid">
-              {[
-                ['sticker', '表情包'],
-                ['pay', '转账'],
-                ['gift', '礼物'],
-                ['food', '外卖'],
-                ['loc', '地点'],
-                ['vtext', '语音'],
-                ['itext', '图片'],
-              ].map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setSheet(id as Sheet)}>
-                  {label}
+            <input
+              ref={importRef}
+              type="file"
+              accept="image/*"
+              hidden
+              multiple
+              onChange={(event) => {
+                const files = [...(event.target.files ?? [])];
+                event.target.value = '';
+                void (async () => {
+                  for (const file of files) {
+                    await addSticker(worldId, file, file.name.replace(/\.[^.]+$/, ''));
+                  }
+                  setStickers(await listStickers(worldId));
+                })().catch((error) => setNotice(error instanceof Error ? error.message : '导入失败。'));
+              }}
+            />
+            {notice ? <p className="msg-set-ok">{notice}</p> : null}
+          </motion.div>
+        ) : null}
+        {mode === 'pay' ? (
+          <motion.div
+            key="pay"
+            className="msg-pay-mini"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <b>
+              <small>¥</small>
+              {amount}
+            </b>
+            <div className="msg-chips">
+              {['20', '66', '200', '520'].map((value) => (
+                <button key={value} type="button" className={amount === value ? 'is-on' : ''} onClick={() => setAmount(value)}>
+                  {value}
                 </button>
               ))}
             </div>
-          ) : null}
-          {sheet === 'sticker' ? (
-            <div className="msg-sheet-body">
-              <p>导入真实贴纸后，点一张发出去。</p>
-              <div className="msg-stks">
-                {stickers.map((item) => (
-                  <StickerTile
-                    key={item.id}
-                    worldId={worldId}
-                    sticker={item}
-                    onSend={() =>
-                      void sendCard({
-                        kind: 'sticker',
-                        payload: { stickerId: item.id, stickerMediaId: item.mediaId, title: item.name },
-                        wantReply: false,
-                        status: 'sent',
-                      })
-                    }
-                    onRemove={() =>
-                      void removeSticker(worldId, item.id).then(() => listStickers(worldId).then(setStickers))
-                    }
-                  />
-                ))}
-              </div>
-              <button type="button" className="msg-go ghost" onClick={() => importRef.current?.click()}>
-                导入表情包
-              </button>
-              <input
-                ref={importRef}
-                type="file"
-                accept="image/*"
-                hidden
-                multiple
-                onChange={(event) => {
-                  const files = [...(event.target.files ?? [])];
-                  event.target.value = '';
-                  void (async () => {
-                    for (const file of files) {
-                      await addSticker(worldId, file, file.name.replace(/\.[^.]+$/, ''));
-                    }
-                    setStickers(await listStickers(worldId));
-                  })().catch((error) => setNotice(error instanceof Error ? error.message : '导入失败。'));
-                }}
-              />
-              {notice ? <p className="msg-set-ok">{notice}</p> : null}
-            </div>
-          ) : null}
-          {sheet === 'pay' ? (
-            <div className="msg-pay">
-              <em>转账给 {name}</em>
-              <b>
-                <small>¥</small>
-                {amount}
-              </b>
-              <div className="msg-chips">
-                {['20', '66', '200', '520'].map((value) => (
-                  <button key={value} type="button" className={amount === value ? 'is-on' : ''} onClick={() => setAmount(value)}>
-                    {value}
-                  </button>
-                ))}
-              </div>
-              <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" aria-label="金额" />
-              <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="添加转账说明" maxLength={40} />
-              <button
-                type="button"
-                className="msg-go"
-                onClick={() =>
-                  void sendCard({
-                    kind: 'card',
-                    payload: { card: 'transfer', amount, note, status: 'pending' },
-                    wantReply: false,
-                    status: 'sent',
-                  })
-                }
-              >
-                转账
-              </button>
-            </div>
-          ) : null}
-          {sheet === 'gift' ? (
-            <div className="msg-gift">
-              <div className="msg-gift-box" aria-hidden="true">
-                <i />
-                <i />
-              </div>
-              <em>送给 {name}</em>
-              <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="这是什么礼物" maxLength={40} />
-              <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="纸条（可选）" maxLength={80} />
-              <button
-                type="button"
-                className="msg-go"
-                disabled={!title.trim()}
-                onClick={() =>
-                  void sendCard({
-                    kind: 'card',
-                    payload: { card: 'gift', title: title.trim(), note },
-                    wantReply: false,
-                    status: 'sent',
-                  })
-                }
-              >
-                包好送出
-              </button>
-            </div>
-          ) : null}
-          {sheet === 'food' || sheet === 'loc' ? (
-            <div className="msg-sheet-body">
-              <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                placeholder={sheet === 'food' ? '点了什么' : '在什么地方'}
-                maxLength={80}
-              />
-              <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="补充（可选）" maxLength={80} />
-              <button
-                type="button"
-                className="msg-go"
-                disabled={!title.trim()}
-                onClick={() =>
-                  void sendCard(
-                    sheet === 'food'
-                      ? {
-                          kind: 'card',
-                          payload: { card: 'food', title: title.trim(), note, merchant: '附近一家店', eta: '35 分钟' },
-                          wantReply: false,
-                          status: 'sent',
-                        }
-                      : {
-                          kind: 'card',
-                          payload: { card: 'location', title: title.trim(), note },
-                          wantReply: false,
-                          status: 'sent',
-                        },
-                  )
-                }
-              >
-                发送
-              </button>
-            </div>
-          ) : null}
-          {sheet === 'vtext' ? (
-            <div className="msg-sheet-body">
-              <p>写成你说出口的话。对方会把它当成一条真实语音。</p>
-              <textarea rows={4} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="说了什么…" />
-              <button
-                type="button"
-                className="msg-go"
-                disabled={!title.trim()}
-                onClick={() => {
-                  const transcript = title.trim();
-                  void sendCard({
-                    kind: 'voice_text',
-                    payload: { transcript, durationMs: Math.min(12000, 800 + transcript.length * 80) },
-                    wantReply: false,
-                    status: 'sent',
-                  });
-                }}
-              >
-                发出去
-              </button>
-            </div>
-          ) : null}
-          {sheet === 'itext' ? (
-            <div className="msg-sheet-body">
-              <p>写成照片里能看见的画面。对方会把它当成一张真实图片。</p>
-              <div className="msg-photo-frame is-edit" aria-hidden="true" />
-              <textarea rows={4} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="画面里有什么…" />
-              <button
-                type="button"
-                className="msg-go"
-                disabled={!title.trim()}
-                onClick={() =>
-                  void sendCard({
-                    kind: 'image_text',
-                    payload: { description: title.trim() },
-                    wantReply: false,
-                    status: 'sent',
-                  })
-                }
-              >
-                发出去
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      <form
-        className={'msg-dock' + (sheet !== 'none' ? ' is-open' : '')}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void sendText();
-        }}
-      >
-        {quote ? (
-          <div className="msg-quote-bar">
-            <span>引用：{quote.text}</span>
-            <button type="button" onClick={onClearQuote} aria-label="取消引用">
-              ×
-            </button>
-          </div>
+          </motion.div>
         ) : null}
-        <div className="msg-cmp">
-          <button
-            type="button"
-            className="msg-menu"
-            aria-label="功能菜单"
-            aria-expanded={sheet !== 'none'}
-            onClick={() => setSheet((current) => (current === 'none' ? 'menu' : 'none'))}
+        {mode === 'gift' ? (
+          <motion.div
+            key="gift"
+            className="msg-gift-mini"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}
           >
-            <i />
-            <i />
-            <i />
-          </button>
+            <GiftMark lifted={Boolean(draft.trim())} />
+            <em>点发送，盒子会作为礼物出去</em>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+      <div className="msg-cmp">
+        {mode === 'voice' ? (
+          <span className="msg-mode-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 16">
+              {[3, 6, 9, 12, 15, 18, 21].map((x, i) => (
+                <rect key={x} x={x - 1} y={4 + (i % 3)} width="1.6" height={8 - (i % 3) * 2} rx="0.6" />
+              ))}
+            </svg>
+          </span>
+        ) : null}
+        {mode !== 'sticker' ? (
           <textarea
             ref={areaRef}
             rows={1}
             maxLength={500}
             value={draft}
-            placeholder={placeholder}
+            placeholder={placeholderFor(mode, name, placeholder)}
             aria-label="消息内容"
             onChange={(event) => {
               onDraft(event.target.value);
@@ -374,25 +318,29 @@ export function Composer({
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                void sendText();
+                void sendNow();
               }
             }}
           />
-          <button className="msg-ico" type="submit" disabled={!draft.trim()} aria-label="发送消息" title="发送，先不叫对方回">
+        ) : (
+          <p className="msg-tray-hint">点表情发出。导入走左边那一行。</p>
+        )}
+        {mode !== 'sticker' ? (
+          <button className="msg-ico" type="submit" disabled={!canSend} aria-label="发送消息" title="发送，先不叫对方回">
             <SvgIcon name="send" />
           </button>
-          <button
-            type="button"
-            className="msg-ico is-acc"
-            disabled={typing}
-            onClick={() => void onAskReply()}
-            aria-label="让对方回复"
-            title="让对方回复"
-          >
-            <SvgIcon name="spark" />
-          </button>
-        </div>
-      </form>
-    </>
+        ) : null}
+        <button
+          type="button"
+          className="msg-ico is-acc"
+          disabled={typing}
+          onClick={() => void onAskReply()}
+          aria-label="让对方回复"
+          title="让对方回复"
+        >
+          <SvgIcon name="spark" />
+        </button>
+      </div>
+    </form>
   );
 }
