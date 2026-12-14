@@ -127,7 +127,7 @@ export function WorldStore({
           {BUILTIN_APPS.map((app, index) => (
             <article
               key={app.id}
-              className={`store-app fm-${app.frame}${pinned.has(app.id) ? ' on' : ''}${filter !== 'all' && app.category !== filter ? ' dim' : ''}${app.icon === 'pending' ? ' is-pending' : ''}`}
+              className={`store-app fm-${app.frame}${pinned.has(app.id) ? ' on' : ''}${filter !== 'all' && app.category !== filter ? ' dim' : ''}`}
               style={
                 {
                   '--ar': '1',
@@ -144,7 +144,6 @@ export function WorldStore({
                 <span className="store-mi">
                   <span>
                     No-{String(index + 1).padStart(3, '0')} · {APP_CATEGORIES[app.category]}
-                    {app.icon === 'pending' ? ' · 待参考' : ''}
                   </span>
                 </span>
                 <span className="store-art">
