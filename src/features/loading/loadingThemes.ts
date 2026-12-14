@@ -2,6 +2,7 @@
 export const loadingThemeCatalog = {
   'quantum-001': { label: 'No-001 · 量子回响', latin: 'Quantum echo' },
   'awakening-002': { label: 'No-002 · 唤醒', latin: 'Awakening' },
+  'love-003': { label: 'No-003 · 爱 · 回路', latin: 'LOVE.SYS' },
 } as const;
 
 export type LoadingThemeId = keyof typeof loadingThemeCatalog;

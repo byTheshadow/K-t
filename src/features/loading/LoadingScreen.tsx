@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { ComponentType } from 'react';
 import { DEFAULT_LOADING_THEME, type LoadingThemeId } from './loadingThemes';
 import { AwakeningLoading } from './AwakeningLoading';
+import { LoveLoading } from './LoveLoading';
 
 type LoadingProps = {
   error?: string;
@@ -15,6 +16,7 @@ type LoadingProps = {
 const loadingThemes: Record<LoadingThemeId, { Component: ComponentType<LoadingProps> }> = {
   'quantum-001': { Component: QuantumLoading },
   'awakening-002': { Component: AwakeningLoading },
+  'love-003': { Component: LoveLoading },
 };
 
 export function LoadingScreen({

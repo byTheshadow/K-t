@@ -127,16 +127,11 @@
 }
 .world-desk.is-paper .desk-store::before{opacity:0}
 .world-desk.is-paper .desk-store::after{opacity:.22}
-.store-glow{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.store-glow i{position:absolute;border-radius:50%;opacity:calc(var(--gl)*.55);background:radial-gradient(circle,var(--ac) 22%,transparent 26%) 0 0/7px 7px;-webkit-mask:radial-gradient(circle at 40% 32%,#000 8%,transparent 72%);mask:radial-gradient(circle at 40% 32%,#000 8%,transparent 72%)}
-.store-glow .g1{left:-12%;top:4%;width:78vmax;height:78vmax}
-.store-glow .g2{right:-28%;bottom:-18%;width:68vmax;height:68vmax;background:radial-gradient(circle,var(--fg) 18%,transparent 22%) 0 0/6px 6px}
+.store-glow{display:none}
 .store-nav{position:sticky;top:0;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 6px) var(--pad) 8px;mix-blend-mode:difference;color:#fff}
 .store-nav b{font:900 14px/1 var(--serif);letter-spacing:.3em}
 .store-nav button{min-height:44px;background:none;border:0;color:inherit;cursor:pointer;font:400 11px/1 var(--mono);letter-spacing:.16em}
-.store-hero{position:relative;min-height:100svh;overflow:hidden;background:
-  radial-gradient(circle,color-mix(in srgb,var(--fg) 22%,transparent) 18%,transparent 22%) 12% 8%/8px 8px,
-  radial-gradient(circle,color-mix(in srgb,var(--red) 28%,transparent) 16%,transparent 20%) 84% 78%/7px 7px}
+.store-hero{position:relative;min-height:100svh;overflow:hidden;background:transparent}
 .store-orb{position:absolute;left:50%;top:44%;width:min(96vw,84vh);aspect-ratio:1;translate:-50% -50%;border-radius:50%;opacity:.3;background:radial-gradient(circle,var(--fg) 36%,transparent 41%) 0 0/6px 6px;-webkit-mask:radial-gradient(circle at 36% 30%,transparent 6%,#000 74%);mask:radial-gradient(circle at 36% 30%,transparent 6%,#000 74%)}
 .store-fr{position:absolute;border:1px solid color-mix(in srgb,var(--fg) 55%,transparent);pointer-events:none}
 .store-fr::before,.store-fr::after{content:"";position:absolute;width:11px;height:11px;border:1px solid var(--fg);background:var(--bg)}

@@ -240,7 +240,8 @@ export function mountAwakening(
     const hb = Math.pow(Math.max(0, Math.sin(hbP)), 10);
 
     ink.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ink.clearRect(0, 0, width, height);
+    ink.fillStyle = '#07070b';
+    ink.fillRect(0, 0, width, height);
 
     const Lh = eo(st(t, 1.8, 4.2));
     const la = 0.5 + 0.4 * bd + 0.1 * awake;

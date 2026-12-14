@@ -11,6 +11,8 @@ h1{font:400 clamp(48px,9vw,104px)/1.12 var(--font-display);letter-spacing:-.055e
 @media(max-width:560px){.header-meta>span{display:none}.app-header{height:72px}.hall-copy{margin-top:7vh}.mode-choice{grid-template-columns:1fr}.world-entry{grid-template-columns:38px 1fr 20px}.world-entry strong{font-size:19px}.create-world-cta i{font-size:8px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
 .loading-screen{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--paper);color:var(--ink-muted);font-size:12px;letter-spacing:.1em}.loading-mark{font:italic 44px var(--font-accent);color:var(--ink)}
+.loading-screen.awakening-loading{display:block;background:#07070b;color:#ecebe6}
+.loading-screen.love-loading{display:block;background:#050509;color:#ececea}
 .ambient-svg-mark{width:92px;height:92px;color:var(--accent);overflow:visible}.empty-world .ambient-svg-mark{width:52px;height:52px}
 .ui-svg-icon{width:20px;height:20px;display:block;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:square;stroke-linejoin:miter}
 .world-arrow .ui-svg-icon{width:17px;height:17px}.create-world-cta>.ui-svg-icon{color:var(--accent)}
