@@ -188,6 +188,16 @@ export function ChatRoom({
   const listRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const bg = useImageObjectUrl(world.id, settings.backgroundMediaId, false);
+  const typingLines = useMemo(
+    () => settings.typingText.split('\n').map((line) => line.trim()).filter(Boolean),
+    [settings.typingText],
+  );
+  const [lineIndex, setLineIndex] = useState(0);
+  useEffect(() => {
+    if (typingLines.length < 2) return;
+    const id = window.setInterval(() => setLineIndex((value) => (value + 1) % typingLines.length), 3000);
+    return () => window.clearInterval(id);
+  }, [typingLines]);
 
   async function reload() {
     const list = await recentMessages(scope, 50);
@@ -382,7 +392,12 @@ export function ChatRoom({
 
   return (
     <>
-      {bg ? <div className="msg-room-bg" style={{ backgroundImage: `url(${bg})` }} /> : null}
+      {bg ? (
+        <div
+          className={`msg-room-bg is-${settings.backgroundMode || 'dot'}`}
+          style={{ backgroundImage: `url(${bg})`, ['--veil' as string]: `${Math.min(80, settings.backgroundVeil ?? 20)}%` }}
+        />
+      ) : null}
       <div className={'msg-link' + (typing ? ' is-typ' : '')}>
         <LinkWave typing={typing} />
         <em>{notice || '已连接'}</em>
@@ -481,7 +496,7 @@ export function ChatRoom({
         {typing ? (
           <TypingIndicator
             skin={settings.typingSkinId}
-            label={settings.typingText.trim() || `${character.name} 正在输入…`}
+            label={typingLines[lineIndex % Math.max(1, typingLines.length)] || `${character.name} 正在输入…`}
           />
         ) : null}
       </div>

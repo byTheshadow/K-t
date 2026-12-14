@@ -23,6 +23,7 @@ import {
 import { SvgIcon } from '../../components/SvgIcon';
 import { VoidDeskCanvas } from './VoidDeskCanvas';
 import { WorldStore } from './WorldStore';
+import { WorldInfoApp } from './WorldInfoApp';
 import { MessageApp } from '../message/MessageApp';
 import '../../styles/world-desktop.css';
 
@@ -559,29 +560,7 @@ export function WorldDesktop() {
           ) : null}
 
           {panel === 'settings' ? (
-            <article className="desk-codex">
-              <p>{world.description || '还没有写下世界观背景。'}</p>
-              {world.places && world.places.length > 0 ? (
-                <ul>
-                  {world.places.map((place) => (
-                    <li key={place}>{place}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {world.loreEntries && world.loreEntries.length > 0 ? (
-                <ul>
-                  {world.loreEntries.map((entry) => (
-                    <li key={entry.id}>
-                      <b>{entry.keys.join(' / ') || '条目'}</b>
-                      <span>{entry.content}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <p>
-                身份：{identity?.name.trim() || '进入后再决定'} · 角色 {characters.length} 位
-              </p>
-            </article>
+            <WorldInfoApp world={world} identity={identity} characters={characters} />
           ) : null}
 
           {panel === 'app' ? (

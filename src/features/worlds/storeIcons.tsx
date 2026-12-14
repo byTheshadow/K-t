@@ -354,6 +354,73 @@ function ClockIcon() {
   );
 }
 
+function IdentityIcon() {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg className="sea-ico" viewBox="0 0 200 200" aria-hidden="true">
+      <defs>
+        <pattern id={`${uid}ht`} width="5" height="5" patternUnits="userSpaceOnUse">
+          <circle cx="2.5" cy="2.5" r="1.15" fill="currentColor" />
+        </pattern>
+      </defs>
+      <text className="sea-og" x="78" y="206">
+        我
+      </text>
+      <rect className="sea-k" x="22" y="28" width="156" height="148" strokeWidth="1" />
+      <rect className="sea-b sea-k" x="16" y="22" width="12" height="12" />
+      <rect className="sea-b sea-k" x="172" y="166" width="12" height="12" />
+      <text className="sea-sf sea-f" x="58" y="92" fontSize="64">
+        身
+      </text>
+      <text className="sea-sf" x="118" y="148" fontSize="58" fill={`url(#${uid}ht)`} stroke="none">
+        份
+      </text>
+      <g className="sea-mo">
+        <text x="58" y="48">
+          NAME · 未填
+        </text>
+        <text x="58" y="166">
+          仅用户自己 · No-005
+        </text>
+      </g>
+      <rect className="sea-r" x="158" y="40" width="12" height="12" transform="rotate(-12 164 46)" />
+      <Marks />
+    </svg>
+  );
+}
+
+function LightconeIcon() {
+  return (
+    <svg className="sea-ico is-night" viewBox="0 0 200 200" aria-hidden="true">
+      <text className="sea-og" x="52" y="206">
+        锥
+      </text>
+      <path className="sea-k" strokeWidth=".6" opacity=".45" d="M20 168H180M100 28V176" />
+      <path className="sea-k" d="M100 36 L168 168 H32 Z" fill="none" strokeWidth="1.1" />
+      <g fill="currentColor">
+        {Array.from({ length: 42 }, (_, i) => {
+          const row = Math.floor(i / 6);
+          const col = i % 6;
+          const t = (row + 1) / 8;
+          const span = 18 + t * 92;
+          const x = 100 - span / 2 + (col + 0.5) * (span / 6);
+          const y = 48 + row * 16;
+          return <circle key={i} cx={x} cy={y} r={1.1 + t} opacity={0.35 + t * 0.5} />;
+        })}
+      </g>
+      <path className="sea-f" transform="translate(88 22) scale(.14)" d={SPARK} />
+      <circle className="sea-r" cx="100" cy="168" r="4" />
+      <text className="sea-mo" x="24" y="24">
+        No-007 ✦ LIGHT CONE
+      </text>
+      <text className="sea-mo" transform="translate(190 40) rotate(90)">
+        已发生 · 不可撤回
+      </text>
+      <Marks night />
+    </svg>
+  );
+}
+
 function PendingIcon({ name, latin }: { name: string; latin: string }) {
   return (
     <svg className="sea-ico is-pending" viewBox="0 0 200 200" aria-hidden="true">
@@ -383,6 +450,8 @@ export function StoreAppIcon({ appId }: { appId: string }) {
   if (appId === 'settings') return <WorldIcon />;
   if (appId === 'roster') return <CharacterIcon />;
   if (appId === 'time') return <ClockIcon />;
+  if (appId === 'identity') return <IdentityIcon />;
+  if (appId === 'lightcone') return <LightconeIcon />;
   if (appId === 'thread' || appId === 'threads') return <ThreadsIcon />;
   return <PendingIcon name={entry?.name ?? '未名'} latin={entry?.latin ?? appId} />;
 }

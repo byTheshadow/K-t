@@ -110,6 +110,8 @@ export type ChatRoomSetting = {
   typingText: string;
   placeholder: string;
   backgroundMediaId?: string;
+  backgroundMode?: 'dot' | 'gray' | 'raw';
+  backgroundVeil?: number;
   allowProactive?: boolean;
   bubbleCss?: string;
   updatedAt: number;

@@ -11,21 +11,16 @@ import { LoadingScreen } from '../features/loading/LoadingScreen';
 import { DEFAULT_LOADING_THEME, readLoadingThemeCache, type LoadingThemeId } from '../features/loading/loadingThemes';
 import './app.css';
 
-const MIN_LOADING_MS = 3000;
-
-function waitForMinimumLoadingTime() {
-  return new Promise<void>((resolve) => {
-    window.setTimeout(resolve, MIN_LOADING_MS);
-  });
-}
-
 function LoadingGate({ children }: { children: React.ReactNode }) {
-  const [ready, setReady] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [preloaded, setPreloaded] = useState(false);
+  const [cinematicDone, setCinematicDone] = useState(false);
   const [dbError, setDbError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [loadingTheme, setLoadingTheme] = useState<LoadingThemeId>(
     () => (typeof window === 'undefined' ? DEFAULT_LOADING_THEME : readLoadingThemeCache()),
   );
+
   useEffect(() => {
     let alive = true;
     const opened = db.open();
@@ -37,21 +32,34 @@ function LoadingGate({ children }: { children: React.ReactNode }) {
       .catch(() => {
         if (alive) setLoadingTheme(readLoadingThemeCache());
       });
-    Promise.allSettled([opened, waitForMinimumLoadingTime()]).then(([databaseResult]) => {
-      if (!alive) return;
-      if (databaseResult.status === 'rejected') {
-        console.error('Local database failed to open', databaseResult.reason);
-        setDbError(databaseResult.reason instanceof Error ? databaseResult.reason.message : '未知错误');
-        return;
-      }
-      setDbError('');
-      setReady(true);
-    });
+    void opened.then(
+      () => {
+        if (!alive) return;
+        setDbError('');
+        setPreloaded(true);
+      },
+      (reason) => {
+        if (!alive) return;
+        console.error('Local database failed to open', reason);
+        setPreloaded(false);
+        setDbError(reason instanceof Error ? reason.message : '未知错误');
+      },
+    );
     return () => {
       alive = false;
     };
   }, [attempt]);
 
+  useEffect(() => {
+    if (preloaded && cinematicDone && !dbError) setEntered(true);
+  }, [preloaded, cinematicDone, dbError]);
+
+  const enter = () => {
+    if (!preloaded || dbError) return;
+    window.setTimeout(() => setEntered(true), 80);
+  };
+
+  if (entered && !dbError) return children;
   if (dbError) {
     return (
       <LoadingScreen
@@ -60,13 +68,22 @@ function LoadingGate({ children }: { children: React.ReactNode }) {
         onRetry={() => {
           db.close();
           setDbError('');
+          setPreloaded(false);
+          setEntered(false);
+          setCinematicDone(false);
           setAttempt((value) => value + 1);
         }}
       />
     );
   }
-  if (!ready) return <LoadingScreen themeId={loadingTheme} />;
-  return children;
+  return (
+    <LoadingScreen
+      themeId={loadingTheme}
+      canSkip={preloaded}
+      onSkip={enter}
+      onFinished={() => setCinematicDone(true)}
+    />
+  );
 }
 
 function AppFrame() {

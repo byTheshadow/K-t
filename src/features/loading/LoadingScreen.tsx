@@ -4,21 +4,45 @@ import type { ComponentType } from 'react';
 import { DEFAULT_LOADING_THEME, type LoadingThemeId } from './loadingThemes';
 import { AwakeningLoading } from './AwakeningLoading';
 
-type LoadingProps = { error?: string; onRetry?: () => void };
+type LoadingProps = {
+  error?: string;
+  onRetry?: () => void;
+  canSkip?: boolean;
+  onSkip?: () => void;
+  onFinished?: () => void;
+};
 
 const loadingThemes: Record<LoadingThemeId, { Component: ComponentType<LoadingProps> }> = {
   'quantum-001': { Component: QuantumLoading },
   'awakening-002': { Component: AwakeningLoading },
 };
 
-export function LoadingScreen({ themeId, error, onRetry }: { themeId: LoadingThemeId; error?: string; onRetry?: () => void }) {
+export function LoadingScreen({
+  themeId,
+  error,
+  onRetry,
+  canSkip,
+  onSkip,
+  onFinished,
+}: { themeId: LoadingThemeId } & LoadingProps) {
   const Theme = loadingThemes[themeId]?.Component ?? loadingThemes[DEFAULT_LOADING_THEME].Component;
-  return <Theme error={error} onRetry={onRetry} />;
+  return <Theme error={error} onRetry={onRetry} canSkip={canSkip} onSkip={onSkip} onFinished={onFinished} />;
 }
 
-function QuantumLoading({ error, onRetry }: LoadingProps) {
+function QuantumLoading({ error, onRetry, canSkip, onSkip, onFinished }: LoadingProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const reduced = useReducedMotion();
+  const finishedRef = useRef(onFinished);
+  finishedRef.current = onFinished;
+  useEffect(() => {
+    if (error) return;
+    if (reduced) {
+      finishedRef.current?.();
+      return;
+    }
+    const hold = window.setTimeout(() => finishedRef.current?.(), 8000);
+    return () => window.clearTimeout(hold);
+  }, [error, reduced]);
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
@@ -61,7 +85,14 @@ function QuantumLoading({ error, onRetry }: LoadingProps) {
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [reduced]);
 
-  return <main className="loading-screen quantum-loading" aria-busy={!error} aria-live="polite">
+  return <main
+    className={'loading-screen quantum-loading' + (canSkip && !error ? ' is-skippable' : '')}
+    aria-busy={!error}
+    aria-live="polite"
+    onClick={() => {
+      if (canSkip && !error) onSkip?.();
+    }}
+  >
     <canvas ref={canvasRef} className="loading-waves" aria-hidden="true" />
     <div className="loading-orb orb-one" /><div className="loading-orb orb-two" /><div className="loading-orb orb-three" />
     <div className="loading-label loading-left">K(−t) · No-001</div>
@@ -73,6 +104,7 @@ function QuantumLoading({ error, onRetry }: LoadingProps) {
     <div className="loading-progress-track"><i /></div>
     <div className="loading-status">{error ? '本地数据暂时无法打开' : '正在准备你的世界'}</div>
     {error && <div className="loading-error"><span role="alert">{error}</span>{onRetry && <button onClick={onRetry}>重试</button>}</div>}
+    {!error && canSkip ? <p className="loading-skip-hint">点击跳过</p> : null}
   </main>;
 }
 

@@ -47,7 +47,9 @@ export async function saveChatSettings(
   worldId: string,
   characterId: string,
   sessionId: string,
-  patch: Partial<Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'placeholder' | 'backgroundMediaId'>>,
+  patch: Partial<
+    Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'placeholder' | 'backgroundMediaId' | 'backgroundMode' | 'backgroundVeil'>
+  >,
 ): Promise<ChatRoomSetting> {
   const current = await getChatSettings(worldId, characterId, sessionId);
   const previousBg = current.backgroundMediaId;
@@ -57,6 +59,8 @@ export async function saveChatSettings(
     typingText: patch.typingText !== undefined ? patch.typingText : current.typingText,
     placeholder: patch.placeholder !== undefined ? patch.placeholder : current.placeholder,
     backgroundMediaId: patch.backgroundMediaId !== undefined ? patch.backgroundMediaId : current.backgroundMediaId,
+    backgroundMode: patch.backgroundMode ?? current.backgroundMode,
+    backgroundVeil: patch.backgroundVeil !== undefined ? patch.backgroundVeil : current.backgroundVeil,
     updatedAt: Date.now(),
   };
   if (patch.backgroundMediaId === '') delete next.backgroundMediaId;
@@ -70,11 +74,9 @@ export async function saveChatSettings(
 export type TypingSkinOption = { id: TypingSkinId; label: string };
 
 export const TYPING_SKINS: TypingSkinOption[] = [
-  { id: 'dots', label: '三点' },
-  { id: 'wave', label: '波形' },
-  { id: 'ink', label: '墨点' },
-  { id: 'typewriter', label: '打字机' },
-  { id: 'pulse', label: '心跳' },
+  { id: 'scramble', label: '乱码解码' },
+  { id: 'reveal', label: '逐字浮现' },
+  { id: 'dots', label: '方块跳格' },
 ];
 
 const extraSkins: TypingSkinOption[] = [];

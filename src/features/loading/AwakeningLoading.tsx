@@ -2,19 +2,43 @@ import { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { mountAwakening } from './awakeningLoader';
 
-export function AwakeningLoading({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+type AwakeningProps = {
+  error?: string;
+  onRetry?: () => void;
+  canSkip?: boolean;
+  onSkip?: () => void;
+  onFinished?: () => void;
+};
+
+export function AwakeningLoading({ error, onRetry, canSkip, onSkip, onFinished }: AwakeningProps) {
   const rootRef = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
+  const canSkipRef = useRef(!!canSkip);
+  const onSkipRef = useRef(onSkip);
+  const onFinishedRef = useRef(onFinished);
+  canSkipRef.current = !!canSkip;
+  onSkipRef.current = onSkip;
+  onFinishedRef.current = onFinished;
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const handle = mountAwakening(root, { reduced: !!reduced });
+    const handle = mountAwakening(root, {
+      reduced: !!reduced,
+      canSkip: () => canSkipRef.current,
+      onSkip: () => onSkipRef.current?.(),
+      onFinished: () => onFinishedRef.current?.(),
+    });
     return () => handle.destroy();
   }, [reduced]);
 
   return (
-    <main ref={rootRef} className="loading-screen awakening-loading" aria-busy={!error} aria-live="polite">
+    <main
+      ref={rootRef}
+      className={'loading-screen awakening-loading' + (canSkip && !error ? ' is-skippable' : '')}
+      aria-busy={!error}
+      aria-live="polite"
+    >
       <svg width="0" height="0" aria-hidden="true">
         <defs>
           <filter id="aw-rough" x="-4%" y="-4%" width="108%" height="108%">
@@ -75,6 +99,8 @@ export function AwakeningLoading({ error, onRetry }: { error?: string; onRetry?:
             </button>
           ) : null}
         </div>
+      ) : canSkip ? (
+        <p className="aw-skip-hint">点击跳过</p>
       ) : null}
     </main>
   );

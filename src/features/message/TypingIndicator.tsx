@@ -51,7 +51,22 @@ const renderers = new Map<string, SkinRenderer>([
   [
     'dots',
     () => (
-      <span className="msg-typ-dots" aria-hidden="true">
+      <span className="msg-typ-sq" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    ),
+  ],
+  [
+    'scramble',
+    () => <span className="msg-typ-scramble" aria-hidden="true">▒▓░</span>,
+  ],
+  [
+    'reveal',
+    () => (
+      <span className="msg-typ-reveal" aria-hidden="true">
+        <i />
         <i />
         <i />
         <i />

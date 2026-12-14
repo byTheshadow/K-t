@@ -47,4 +47,8 @@
 #aw-flash{position:absolute;inset:0;z-index:30;background:#ecebe6;opacity:0;pointer-events:none}
 .aw-error{position:absolute;z-index:70;left:50%;bottom:18%;translate:-50% 0;display:flex;flex-direction:column;align-items:center;gap:12px;color:#ecebe6;font:400 13px/1.5 "Noto Sans SC",sans-serif;text-align:center}
 .aw-error button{border:1px solid currentColor;background:transparent;color:inherit;padding:8px 14px;cursor:pointer}
+.awakening-loading.is-skippable{cursor:pointer}
+.aw-skip-hint,.loading-skip-hint{position:absolute;z-index:50;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));translate:-50% 0;margin:0;pointer-events:none;font:400 11px/1.5 "Noto Sans SC",system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:rgba(236,235,230,.72)}
+.quantum-loading.is-skippable{cursor:pointer}
+.quantum-loading .loading-skip-hint{color:var(--ink-muted)}
 @media(prefers-reduced-motion:reduce){.aw-pms p{transition:none}}

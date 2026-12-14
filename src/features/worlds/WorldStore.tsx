@@ -10,13 +10,13 @@ import { SvgIcon } from '../../components/SvgIcon';
 import { StoreAppIcon } from './storeIcons';
 
 const POS: Record<string, string> = {
-  message: '--x:4;--y:8;--s:46;--dx:2;--dy:8;--ds:16;--ax:6px;--ay:-10px;--ft:12s;--fd:0s',
-  calendar: '--x:52;--y:18;--s:40;--dx:22;--dy:4;--ds:14;--ax:-8px;--ay:8px;--ft:11s;--fd:-1.3s',
-  settings: '--x:8;--y:74;--s:44;--dx:40;--dy:2;--ds:13;--ax:9px;--ay:-6px;--ft:13s;--fd:-2s',
-  roster: '--x:54;--y:88;--s:42;--dx:60;--dy:12;--ds:15;--ax:-6px;--ay:10px;--ft:10s;--fd:-.8s',
-  identity: '--x:10;--y:148;--s:40;--dx:78;--dy:8;--ds:13;--ax:4px;--ay:-12px;--ft:14s;--fd:-2.4s',
-  time: '--x:56;--y:156;--s:42;--dx:12;--dy:36;--ds:14;--ax:-7px;--ay:6px;--ft:12s;--fd:-1.6s',
-  lightcone: '--x:24;--y:214;--s:44;--dx:46;--dy:40;--ds:15;--ax:8px;--ay:-8px;--ft:13s;--fd:-3s',
+  message: '--x:4;--y:6;--s:44;--dx:2;--dy:4;--ds:15;--ax:6px;--ay:-8px;--ft:12s;--fd:0s',
+  calendar: '--x:52;--y:62;--s:38;--dx:58;--dy:6;--ds:14;--ax:-8px;--ay:8px;--ft:11s;--fd:-1.3s',
+  settings: '--x:8;--y:128;--s:42;--dx:8;--dy:52;--ds:15;--ax:9px;--ay:-6px;--ft:13s;--fd:-2s',
+  roster: '--x:54;--y:190;--s:40;--dx:62;--dy:50;--ds:14;--ax:-6px;--ay:10px;--ft:10s;--fd:-.8s',
+  identity: '--x:10;--y:262;--s:40;--dx:18;--dy:96;--ds:14;--ax:4px;--ay:-10px;--ft:14s;--fd:-2.4s',
+  time: '--x:56;--y:328;--s:40;--dx:66;--dy:94;--ds:14;--ax:-7px;--ay:6px;--ft:12s;--fd:-1.6s',
+  lightcone: '--x:22;--y:398;--s:42;--dx:36;--dy:138;--ds:15;--ax:8px;--ay:-8px;--ft:13s;--fd:-3s',
 };
 
 export function WorldStore({

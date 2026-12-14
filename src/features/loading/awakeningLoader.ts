@@ -13,6 +13,8 @@ const BK: Array<[string, number]> = [
 ];
 const B = 6.8;
 const END = 8.2;
+/** 时间轴按参考写，播放加快一截（约 5.7s 播完）。 */
+const PLAY_RATE = 1.45;
 
 type Dot = { hx: number; hy: number; d: number; x0: number; y0: number; ra: number; sp: number; ph: number; rank: number; ux: number; uy: number; r0: number };
 type Dust = { x: number; y: number; sp: number; ph: number; s: number };
@@ -40,7 +42,16 @@ function FONT(s: number) {
   return `900 ${s}px "Noto Serif SC","Songti SC","Source Han Serif SC",serif`;
 }
 
-export function mountAwakening(root: HTMLElement, options: { reduced: boolean; onStatus?: (text: string) => void }) {
+export function mountAwakening(
+  root: HTMLElement,
+  options: {
+    reduced: boolean;
+    onStatus?: (text: string) => void;
+    canSkip?: () => boolean;
+    onSkip?: () => void;
+    onFinished?: () => void;
+  },
+) {
   const cv = root.querySelector<HTMLCanvasElement>('#aw-cv');
   const gh = root.querySelector<HTMLCanvasElement>('#aw-gh');
   const so = root.querySelector<HTMLCanvasElement>('#aw-so');
@@ -216,7 +227,7 @@ export function mountAwakening(root: HTMLElement, options: { reduced: boolean; o
     if (!ready) return;
     const dt = Math.min(0.05, (ts - last) / 1000 || 0) * (reduced ? 0.15 : 1);
     last = ts;
-    const t = reduced ? 9.5 : (ts - T0) / 1000;
+    const t = reduced ? END + 1 : ((ts - T0) / 1000) * PLAY_RATE;
     mx = lp(mx, tmx, 0.05);
     my = lp(my, tmy, 0.05);
     const p = reduced ? 1 : cl((t - 0.5) / (B - 0.5));
@@ -330,15 +341,21 @@ export function mountAwakening(root: HTMLElement, options: { reduced: boolean; o
       statusEl.textContent = label;
       options.onStatus?.(label);
     }
-    if (!done && t >= END) done = true;
+    if (!done && t >= END) {
+      done = true;
+      options.onFinished?.();
+    }
   }
 
   function onMove(event: PointerEvent) {
     tmx = (event.clientX / innerWidth - 0.5) * 2;
     tmy = (event.clientY / innerHeight - 0.5) * 2;
   }
-  function onClick() {
-    if (!reduced && ready) reset(last);
+  function onClick(event: MouseEvent) {
+    if (!options.canSkip?.()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    options.onSkip?.();
   }
   function onResize() {
     window.clearTimeout(rz);

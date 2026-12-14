@@ -58,10 +58,10 @@ export const BUILTIN_APPS = [
     latin: 'Identity',
     category: 'story',
     frame: 'frame',
-    icon: 'pending',
-    note: '仅用户在本世界的自己。图标母版未到，先占位。',
+    icon: 'identity',
+    note: '仅用户在本世界的自己。手写身份卡：墨块、描边、半调。',
     does: '查看并填写你在这个世界里的身份。',
-    changes: '不编造图标；等参考后再换成成图。',
+    changes: '入口先钉上；填写页仍跟创建时写下的身份。',
   },
   {
     id: 'time',
@@ -80,10 +80,10 @@ export const BUILTIN_APPS = [
     latin: 'Light Cone',
     category: 'story',
     frame: 'frame',
-    icon: 'pending',
-    note: '已发生、不可撤回的事。图标母版未到，先占位。',
+    icon: 'lightcone',
+    note: '已发生、不可撤回的事。图钉为原点，点阵铺开成锥。',
     does: '列出过去光锥里已经落下的事件。',
-    changes: '日历管将发生；光锥管已发生。图标等参考。',
+    changes: '日历管将发生；光锥管已发生。完整列表尚未接入。',
   },
 ] as const;
 
