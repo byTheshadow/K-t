@@ -6,7 +6,7 @@ const privateTables = [db.memories, db.worldBook, db.knowledge] as const;
 export async function deleteWorld(worldId: string): Promise<void> {
   const mediaIds = (await db.media.where('worldId').equals(worldId).primaryKeys()).map(String);
   revokeMediaObjectUrls(mediaIds);
-  await db.transaction('rw', [db.worlds, db.identities, db.characters, db.sessions, db.messages, db.media, db.appInstalls, ...privateTables], async () => {
+  await db.transaction('rw', [db.worlds, db.identities, db.characters, db.sessions, db.messages, db.media, db.appInstalls, db.chatSettings, ...privateTables], async () => {
     await Promise.all([
       db.identities.where('worldId').equals(worldId).delete(),
       db.characters.where('worldId').equals(worldId).delete(),
@@ -14,6 +14,7 @@ export async function deleteWorld(worldId: string): Promise<void> {
       db.messages.where('worldId').equals(worldId).delete(),
       db.media.where('worldId').equals(worldId).delete(),
       db.appInstalls.where('worldId').equals(worldId).delete(),
+      db.chatSettings.where('worldId').equals(worldId).delete(),
       ...privateTables.map((table) => table.where('worldId').equals(worldId).delete()),
     ]);
     await db.worlds.delete(worldId);

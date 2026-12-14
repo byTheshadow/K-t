@@ -23,6 +23,7 @@ import {
 import { SvgIcon } from '../../components/SvgIcon';
 import { VoidDeskCanvas } from './VoidDeskCanvas';
 import { WorldStore } from './WorldStore';
+import { MessageApp } from '../message/MessageApp';
 import '../../styles/world-desktop.css';
 
 type Panel = 'none' | 'library' | 'beautify' | 'settings' | 'app';
@@ -396,7 +397,19 @@ export function WorldDesktop() {
         />
       ) : null}
 
-      {panel === 'beautify' || panel === 'settings' || panel === 'app' ? (
+      {panel === 'app' && openApp === 'message' ? (
+        <MessageApp
+          world={world}
+          identity={identity}
+          characters={characters}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+          }}
+        />
+      ) : null}
+
+      {panel === 'beautify' || panel === 'settings' || (panel === 'app' && openApp !== 'message') ? (
         <div className={`desk-sheet${panel === 'beautify' ? ' is-ink' : ''}`} role="dialog" aria-modal="true">
           <header>
             <b>
@@ -586,7 +599,6 @@ export function WorldDesktop() {
                 </ul>
               ) : null}
               {openApp === 'time' ? <p>{timeSummary(world.timeEngine)} 完整时钟运行会在后续接上。</p> : null}
-              {openApp === 'message' ? <p>线上聊天尚未接入。钉可以先留在桌面上。</p> : null}
             </article>
           ) : null}
         </div>

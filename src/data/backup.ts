@@ -4,7 +4,7 @@ import { prepareImage, revokeMediaObjectUrls } from '../services/media/imageStor
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
-const EXTRA_TABLES = ['appInstalls'] as const;
+const EXTRA_TABLES = ['appInstalls', 'chatSettings'] as const;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 type EncodedMedia = Omit<MediaRecord, 'blob' | 'thumbnailBlob'> & { blob: string; thumbnailBlob?: string };
@@ -51,7 +51,7 @@ function validBackup(backup: Backup): boolean {
   for (const item of backup.media) {
     if (!item || typeof item.id !== 'string' || !worlds.has(item.worldId) || typeof item.blob !== 'string' ||
         !Number.isFinite(item.byteSize) || item.byteSize < 0 || item.byteSize > MAX_MEDIA_BYTES ||
-        typeof item.mimeType !== 'string' || !item.mimeType.startsWith('image/')) return false;
+        typeof item.mimeType !== 'string' || !(item.mimeType.startsWith('image/') || item.mimeType.startsWith('audio/'))) return false;
     if (mediaWorld.has(item.id)) return false;
     mediaWorld.set(item.id, item.worldId);
   }
@@ -70,6 +70,10 @@ function validBackup(backup: Backup): boolean {
   if (!records<{ worldId: string }>(backup, 'identities').every((x) => worlds.has(x.worldId))) return false;
   const installs = backup.tables.appInstalls;
   if (Array.isArray(installs) && installs.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
+    return false;
+  }
+  const chatSettings = backup.tables.chatSettings;
+  if (Array.isArray(chatSettings) && chatSettings.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
     return false;
   }
   return true;
@@ -92,7 +96,19 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
   try {
     media = await Promise.all(parsed.media.map(async (row) => {
       const blob = base64ToBlob(row.blob, row.mimeType);
-      if (blob.size !== row.byteSize || blob.size > MAX_MEDIA_BYTES) throw new Error('图片大小不匹配。');
+      if (blob.size !== row.byteSize || blob.size > MAX_MEDIA_BYTES) throw new Error('媒体大小不匹配。');
+      if (row.mimeType.startsWith('audio/')) {
+        return {
+          id: row.id,
+          worldId: row.worldId,
+          blob,
+          mimeType: row.mimeType,
+          byteSize: blob.size,
+          width: 0,
+          height: 0,
+          createdAt: row.createdAt,
+        };
+      }
       const prepared = await prepareImage(blob);
       return {
         id: row.id,
@@ -108,7 +124,7 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
     }));
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
-  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.media as Table<unknown, string>];
+  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
     revokeMediaObjectUrls((await db.media.toCollection().primaryKeys()).map(String));
     await db.transaction('rw', tables, async () => {
@@ -116,6 +132,8 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
       for (const name of TABLES) await (db[name] as Table<unknown, string>).bulkAdd(parsed.tables[name]);
       const installs = parsed.tables.appInstalls;
       if (Array.isArray(installs) && installs.length) await db.appInstalls.bulkAdd(installs as never[]);
+      const chatSettings = parsed.tables.chatSettings;
+      if (Array.isArray(chatSettings) && chatSettings.length) await db.chatSettings.bulkAdd(chatSettings as never[]);
       await db.media.bulkAdd(media);
     });
   } catch (error) { throw storageError(error); }

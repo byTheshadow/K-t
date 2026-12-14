@@ -9,7 +9,7 @@
 
 世界创建相关任务还必须阅读 `WORLD-CREATION-PLAN.md` 与最新 `SESSION-*.md` 存档。创建向导已于 2026-12-12 验收，不要擅自改步骤或加字段。
 
-当前交接：`SESSION-2026-12-13-大厅设置与图片地基.md` 与 `NEXT_WINDOW_STARTUP.md`。没有点名任务时不要自己开 Message / 美化精修 / 星空壳。创建向导不要改。每次 push 前必须协商改动范围。
+当前交接：`SESSION-2026-12-13-大厅设置与图片地基.md` 与 `NEXT_WINDOW_STARTUP.md`。Message 清单见 `Message-App-第一版功能与上下文计划.md`；线上窗功能已接入，记忆系统尚未开始。不要自己开美化精修 / 星空壳。创建向导不要改。每次 push 前必须协商改动范围。
 
 ## 文件位置
 
