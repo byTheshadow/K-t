@@ -72,7 +72,7 @@ export async function clearOnlineSession(scope: ContextScope) {
 export async function deleteOnlineSession(scope: ContextScope) {
   await assertScope(scope);
   const mediaIds = await collectSessionMediaIds(scope, true);
-  await db.transaction('rw', db.messages, db.sessions, db.chatSettings, db.memories, db.worldBook, db.knowledge, async () => {
+  await db.transaction('rw', [db.messages, db.sessions, db.chatSettings, db.memories, db.worldBook, db.knowledge], async () => {
     await db.messages
       .where('[worldId+characterId+conversationType+sessionId+createdAt]')
       .between(
