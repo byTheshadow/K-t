@@ -78,9 +78,11 @@ export type MessagePayload = {
   transcript?: string;
   description?: string;
   stickerId?: string;
+  stickerMediaId?: string;
   deliverAt?: number;
   quotedText?: string;
   genPrompt?: string;
+  failReason?: string;
 };
 export type MessageRecord = {
   id: string;
@@ -98,16 +100,26 @@ export type MessageRecord = {
   status: 'sent' | 'failed' | 'pending';
   readState?: MessageReadState;
 };
-export type TypingSkinId = 'dots' | 'wave' | 'ink' | 'typewriter' | 'pulse';
+export type TypingSkinId = string;
 export type ChatRoomSetting = {
   id: string;
   worldId: string;
   characterId: string;
+  sessionId: string;
   typingSkinId: TypingSkinId;
   typingText: string;
-  allowProactive: boolean;
-  bubbleCss: string;
+  placeholder: string;
+  backgroundMediaId?: string;
+  allowProactive?: boolean;
+  bubbleCss?: string;
   updatedAt: number;
+};
+export type StickerRecord = {
+  id: string;
+  worldId: string;
+  name: string;
+  mediaId: string;
+  createdAt: number;
 };
 export type PrivateEntry = { id: string; worldId: string; characterId: string; content: string; keywords: string[]; sourceSessionId?: string; sourceConversationType?: ConversationType; createdAt: number; updatedAt: number };
 export type MediaRecord = { id: string; worldId: string; blob: Blob; mimeType: string; byteSize: number; width: number; height: number; thumbnailBlob?: Blob; createdAt: number };
@@ -126,6 +138,7 @@ class KtDatabase extends Dexie {
   settings!: EntityTable<LocalSetting, 'key'>;
   appInstalls!: EntityTable<AppInstallRecord, 'id'>;
   chatSettings!: EntityTable<ChatRoomSetting, 'id'>;
+  stickers!: EntityTable<StickerRecord, 'id'>;
 
   constructor() {
     super('kt-worlds');
@@ -168,6 +181,21 @@ class KtDatabase extends Dexie {
       settings: 'key, updatedAt',
       appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
       chatSettings: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+    });
+    this.version(5).stores({
+      worlds: 'id, name, createdAt, updatedAt',
+      identities: 'id, worldId',
+      characters: 'id, worldId, updatedAt',
+      sessions: 'id, worldId, characterId, [worldId+characterId+conversationType], updatedAt',
+      messages: 'id, worldId, characterId, sessionId, [worldId+characterId+conversationType+sessionId+createdAt], createdAt',
+      memories: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      worldBook: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      knowledge: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      media: 'id, worldId, createdAt',
+      settings: 'key, updatedAt',
+      appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
+      chatSettings: 'id, worldId, sessionId, characterId, [worldId+sessionId], updatedAt',
+      stickers: 'id, worldId, createdAt',
     });
   }
 }

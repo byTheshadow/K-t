@@ -4,7 +4,7 @@ import { prepareImage, revokeMediaObjectUrls } from '../services/media/imageStor
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
-const EXTRA_TABLES = ['appInstalls', 'chatSettings'] as const;
+const EXTRA_TABLES = ['appInstalls', 'chatSettings', 'stickers'] as const;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 type EncodedMedia = Omit<MediaRecord, 'blob' | 'thumbnailBlob'> & { blob: string; thumbnailBlob?: string };
@@ -44,6 +44,7 @@ function validBackup(backup: Backup): boolean {
   if (!backup || backup.format !== 'kt-local-backup' || backup.version !== 2 || !backup.tables ||
       !Array.isArray(backup.media) || TABLES.some((name) => !Array.isArray(backup.tables[name]))) return false;
   if (backup.tables.appInstalls !== undefined && !Array.isArray(backup.tables.appInstalls)) return false;
+  if (backup.tables.stickers !== undefined && !Array.isArray(backup.tables.stickers)) return false;
   const worlds = new Set(records<WorldRecord>(backup, 'worlds').map((x) => x.id));
   const characters = new Map(records<CharacterRecord>(backup, 'characters').map((x) => [x.id, x.worldId]));
   const sessions = new Map(records<SessionRecord>(backup, 'sessions').map((x) => [x.id, x]));
@@ -74,6 +75,10 @@ function validBackup(backup: Backup): boolean {
   }
   const chatSettings = backup.tables.chatSettings;
   if (Array.isArray(chatSettings) && chatSettings.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
+    return false;
+  }
+  const stickers = backup.tables.stickers;
+  if (Array.isArray(stickers) && stickers.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
     return false;
   }
   return true;
@@ -124,7 +129,7 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
     }));
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
-  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.media as Table<unknown, string>];
+  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.stickers as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
     revokeMediaObjectUrls((await db.media.toCollection().primaryKeys()).map(String));
     await db.transaction('rw', tables, async () => {
@@ -134,6 +139,8 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
       if (Array.isArray(installs) && installs.length) await db.appInstalls.bulkAdd(installs as never[]);
       const chatSettings = parsed.tables.chatSettings;
       if (Array.isArray(chatSettings) && chatSettings.length) await db.chatSettings.bulkAdd(chatSettings as never[]);
+      const stickers = parsed.tables.stickers;
+      if (Array.isArray(stickers) && stickers.length) await db.stickers.bulkAdd(stickers as never[]);
       await db.media.bulkAdd(media);
     });
   } catch (error) { throw storageError(error); }

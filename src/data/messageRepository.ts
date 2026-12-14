@@ -6,19 +6,14 @@ function id() {
   return crypto.randomUUID();
 }
 
-export async function ensureOnlineSession(worldId: string, characterId: string): Promise<SessionRecord> {
-  const existing = await db.sessions
-    .where('[worldId+characterId+conversationType]')
-    .equals([worldId, characterId, 'online'])
-    .sortBy('createdAt');
-  if (existing[0]) return existing[0];
+export async function createOnlineSession(worldId: string, characterId: string, title: string): Promise<SessionRecord> {
   const now = Date.now();
   const session: SessionRecord = {
     id: id(),
     worldId,
     characterId,
     conversationType: 'online',
-    title: '线上',
+    title: title.trim() || '线上',
     createdAt: now,
     updatedAt: now,
   };
@@ -28,11 +23,68 @@ export async function ensureOnlineSession(worldId: string, characterId: string):
 
 export async function listOnlineSessions(worldId: string) {
   const rows = await db.sessions.where('worldId').equals(worldId).filter((row) => row.conversationType === 'online').toArray();
-  const unique = new Map<string, SessionRecord>();
-  for (const row of rows.sort((a, b) => a.createdAt - b.createdAt)) {
-    if (!unique.has(row.characterId)) unique.set(row.characterId, row);
+  return rows.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+async function collectSessionMediaIds(scope: ContextScope, includeBackground: boolean) {
+  const ids: string[] = [];
+  const messages = await db.messages
+    .where('[worldId+characterId+conversationType+sessionId+createdAt]')
+    .between(
+      [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, 0],
+      [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, Number.MAX_SAFE_INTEGER],
+    )
+    .toArray();
+  for (const row of messages) {
+    if (row.mediaIds?.length) ids.push(...row.mediaIds);
   }
-  return [...unique.values()];
+  if (includeBackground) {
+    const settings = await db.chatSettings.get(scope.sessionId);
+    if (settings?.backgroundMediaId) ids.push(settings.backgroundMediaId);
+  }
+  return ids;
+}
+
+async function deleteSessionMemories(scope: ContextScope) {
+  for (const table of [db.memories, db.worldBook, db.knowledge] as const) {
+    const rows = await table.where('[worldId+characterId]').equals([scope.worldId, scope.characterId]).toArray();
+    const ids = rows.filter((row) => row.sourceSessionId === scope.sessionId).map((row) => row.id);
+    if (ids.length) await table.bulkDelete(ids);
+  }
+}
+
+export async function clearOnlineSession(scope: ContextScope) {
+  await assertScope(scope);
+  const mediaIds = await collectSessionMediaIds(scope, false);
+  await db.transaction('rw', db.messages, db.memories, db.worldBook, db.knowledge, async () => {
+    await db.messages
+      .where('[worldId+characterId+conversationType+sessionId+createdAt]')
+      .between(
+        [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, 0],
+        [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, Number.MAX_SAFE_INTEGER],
+      )
+      .delete();
+    await deleteSessionMemories(scope);
+  });
+  if (mediaIds.length) await purgeMediaIds(scope.worldId, mediaIds);
+}
+
+export async function deleteOnlineSession(scope: ContextScope) {
+  await assertScope(scope);
+  const mediaIds = await collectSessionMediaIds(scope, true);
+  await db.transaction('rw', db.messages, db.sessions, db.chatSettings, db.memories, db.worldBook, db.knowledge, async () => {
+    await db.messages
+      .where('[worldId+characterId+conversationType+sessionId+createdAt]')
+      .between(
+        [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, 0],
+        [scope.worldId, scope.characterId, scope.conversationType, scope.sessionId, Number.MAX_SAFE_INTEGER],
+      )
+      .delete();
+    await deleteSessionMemories(scope);
+    await db.chatSettings.delete(scope.sessionId);
+    await db.sessions.delete(scope.sessionId);
+  });
+  if (mediaIds.length) await purgeMediaIds(scope.worldId, mediaIds);
 }
 
 export async function lastMessageForSession(scope: ContextScope): Promise<MessageRecord | undefined> {

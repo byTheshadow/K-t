@@ -1,47 +1,94 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ChatRoomSetting, TypingSkinId } from '../../data/db';
-import { TYPING_SKINS } from '../../data/chatSettingsRepository';
-import { sanitizeBubbleCss } from './bubbleCss';
-import { listMcpTools } from './mcpRegistry';
+import { listTypingSkins } from '../../data/chatSettingsRepository';
+import { saveWorldImage } from '../../services/media/imageStorage';
+import { useImageObjectUrl } from '../../services/media/useImageObjectUrl';
 import { TypingIndicator } from './TypingIndicator';
 
 export function ChatSettings({
+  worldId,
   name,
   settings,
   onSave,
+  onClear,
+  onDelete,
 }: {
+  worldId: string;
   name: string;
   settings: ChatRoomSetting;
-  onSave: (patch: Partial<Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'allowProactive' | 'bubbleCss'>>) => Promise<void>;
+  onSave: (
+    patch: Partial<Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'placeholder' | 'backgroundMediaId'>>,
+  ) => Promise<void>;
+  onClear: () => Promise<void>;
+  onDelete: () => Promise<void>;
 }) {
   const [skin, setSkin] = useState<TypingSkinId>(settings.typingSkinId);
   const [text, setText] = useState(settings.typingText);
-  const [proactive, setProactive] = useState(settings.allowProactive);
-  const [css, setCss] = useState(settings.bubbleCss);
+  const [placeholder, setPlaceholder] = useState(settings.placeholder);
   const [notice, setNotice] = useState('');
-  const tools = listMcpTools();
-  const preview = (text.trim() || `${name} 正在输入…`);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const preview = text.trim() || `${name} 正在输入…`;
+  const bg = useImageObjectUrl(worldId, settings.backgroundMediaId, true);
+  const skins = listTypingSkins();
 
   async function save() {
-    const bubbleCss = sanitizeBubbleCss(css);
-    await onSave({ typingSkinId: skin, typingText: text.trim(), allowProactive: proactive, bubbleCss });
-    setCss(bubbleCss);
-    setNotice(bubbleCss !== css.trim() && css.trim() ? '气泡 CSS 已按白名单消毒。' : '已保存。');
+    await onSave({ typingSkinId: skin, typingText: text.trim(), placeholder: placeholder.trim() });
+    setNotice('已保存这个聊天窗。');
   }
 
   return (
     <div className="msg-set">
+      <section className="msg-set-hero">
+        <em>这一扇窗</em>
+        <h2>{name}</h2>
+        <p>只改这一扇，不影响同一个角色的其他窗。</p>
+      </section>
+      <section>
+        <h2>输入占位</h2>
+        <label>
+          输入框里的提示
+          <input value={placeholder} maxLength={40} placeholder={`写给 ${name}…`} onChange={(event) => setPlaceholder(event.target.value)} />
+        </label>
+      </section>
+      <section>
+        <h2>聊天背景</h2>
+        <button type="button" className="msg-bg-pick" onClick={() => fileRef.current?.click()}>
+          {bg ? <img src={bg} alt="" /> : <span>选一张图</span>}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            void saveWorldImage(worldId, file)
+              .then((media) => onSave({ backgroundMediaId: media.id }))
+              .then(() => setNotice('背景已换。'))
+              .catch((error) => setNotice(error instanceof Error ? error.message : '背景保存失败。'));
+          }}
+        />
+        {settings.backgroundMediaId ? (
+          <button
+            type="button"
+            className="msg-text-btn"
+            onClick={() =>
+              void onSave({ backgroundMediaId: '' }).then(() => setNotice('背景已去掉。'))
+            }
+          >
+            去掉背景
+          </button>
+        ) : null}
+      </section>
       <section>
         <h2>打字指示器</h2>
-        <p>只作用于和 {name} 的这一扇窗。</p>
+        <p>皮肤走注册表，之后可以继续加，不必改聊天页。</p>
         <div className="msg-skin-row">
-          {TYPING_SKINS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={skin === item.id ? 'is-on' : ''}
-              onClick={() => setSkin(item.id)}
-            >
+          {skins.map((item) => (
+            <button key={item.id} type="button" className={skin === item.id ? 'is-on' : ''} onClick={() => setSkin(item.id)}>
               {item.label}
             </button>
           ))}
@@ -52,27 +99,39 @@ export function ChatSettings({
           <input value={text} maxLength={24} placeholder={`${name} 正在输入…`} onChange={(event) => setText(event.target.value)} />
         </label>
       </section>
-      <section>
-        <h2>主动消息</h2>
-        <label className="msg-switch">
-          <input type="checkbox" checked={proactive} onChange={(event) => setProactive(event.target.checked)} />
-          允许 {name} 主动发消息
-        </label>
-        <p>关闭后这个聊天窗不会再收到角色自己发起的消息。打开后，本窗空闲较久时偶尔会来一句。</p>
-      </section>
-      <section>
-        <h2>气泡 CSS</h2>
-        <p>仅允许颜色、边框、圆角、字号等安全属性，禁止 url 与脚本。</p>
-        <textarea rows={4} value={css} maxLength={2000} onChange={(event) => setCss(event.target.value)} placeholder="color: …; border-radius: 18px;" />
-      </section>
-      <section>
-        <h2>MCP</h2>
-        <p>{tools.length ? tools.map((item) => item.title).join('、') : '尚未连接任何工具。普通聊天不受影响。'}</p>
-      </section>
       <button type="button" className="msg-go" onClick={() => void save()}>
-        保存这个聊天窗
+        保存
       </button>
       {notice ? <p className="msg-set-ok">{notice}</p> : null}
+      <section className="msg-danger">
+        <h2>这个旧窗</h2>
+        <button
+          type="button"
+          className="msg-text-btn"
+          disabled={busy}
+          onClick={() => {
+            if (!window.confirm('清除这扇窗里的全部聊天记录？该窗相关记忆也会删掉。')) return;
+            setBusy(true);
+            void onClear()
+              .then(() => setNotice('记录已清空。'))
+              .finally(() => setBusy(false));
+          }}
+        >
+          清除聊天记录
+        </button>
+        <button
+          type="button"
+          className="msg-text-btn is-warn"
+          disabled={busy}
+          onClick={() => {
+            if (!window.confirm('删除这扇聊天窗？记录与该窗相关记忆都会去掉。')) return;
+            setBusy(true);
+            void onDelete().finally(() => setBusy(false));
+          }}
+        >
+          删除这个旧窗
+        </button>
+      </section>
     </div>
   );
 }

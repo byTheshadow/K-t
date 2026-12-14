@@ -105,6 +105,14 @@ function CardBubble({ row }: { row: MessageRecord }) {
 
 export function MessageBody({ worldId, row }: { worldId: string; row: MessageRecord }) {
   if (row.kind === 'sticker') {
+    const mediaId = row.payload?.stickerMediaId || row.mediaIds?.[0];
+    if (mediaId) {
+      return (
+        <div className="msg-stk is-real">
+          <ImageBubble worldId={worldId} mediaId={mediaId} />
+        </div>
+      );
+    }
     return (
       <div className="msg-stk">
         <StickerArt id={row.payload?.stickerId || 'dot'} />
@@ -112,17 +120,19 @@ export function MessageBody({ worldId, row }: { worldId: string; row: MessageRec
     );
   }
   if (row.kind === 'voice_text') {
+    const ms = row.payload?.durationMs ?? 0;
+    const sec = Math.max(1, Math.round(ms / 1000));
     return (
-      <div className="msg-voice">
-        <Waveform durationMs={row.payload?.durationMs} />
-        <p>{row.payload?.transcript || row.text}</p>
+      <div className="msg-voice is-plain">
+        <Waveform durationMs={ms} />
+        <span>{sec}″</span>
       </div>
     );
   }
   if (row.kind === 'image_text') {
     return (
-      <div className="msg-card is-sketch">
-        <LocationSketch />
+      <div className="msg-photo-text">
+        <div className="msg-photo-frame" aria-hidden="true" />
         <p>{row.payload?.description || row.text}</p>
       </div>
     );

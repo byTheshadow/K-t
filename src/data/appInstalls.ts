@@ -15,7 +15,7 @@ export const BUILTIN_APPS = [
     category: 'story',
     frame: 'block',
     icon: 'message',
-    note: '发送消息，线上聊天。一角色一窗。',
+    note: '发送消息，线上聊天。同一角色可开多扇窗。',
     does: '在这个世界里和角色一对一说话。',
     changes: '会话会按世界隔离；角色只记得自己亲历或获知的事。',
   },
@@ -136,10 +136,11 @@ export async function hideApp(worldId: string, appId: string) {
 export async function clearAppData(worldId: string, appId: string) {
   if (appId === 'message') {
     await deleteMessageMediaForWorld(worldId);
-    await db.transaction('rw', db.sessions, db.messages, db.chatSettings, async () => {
+    await db.transaction('rw', db.sessions, db.messages, db.chatSettings, db.stickers, async () => {
       await db.sessions.where('worldId').equals(worldId).delete();
       await db.messages.where('worldId').equals(worldId).delete();
       await db.chatSettings.where('worldId').equals(worldId).delete();
+      await db.stickers.where('worldId').equals(worldId).delete();
     });
   }
   const existing = await db.appInstalls.where('[worldId+appId]').equals([worldId, appId]).first();

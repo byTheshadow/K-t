@@ -203,7 +203,7 @@ export async function purgeMediaIds(worldId: string | undefined, mediaIds: strin
   const unique = [...new Set(mediaIds.filter(Boolean))];
   if (!unique.length) return 0;
   revokeMediaObjectUrls(unique);
-  await db.transaction('rw', db.media, db.characters, db.messages, async () => {
+  await db.transaction('rw', db.media, db.characters, db.messages, db.chatSettings, db.stickers, async () => {
     const keep = new Set(unique);
     await db.characters.toCollection().modify((character) => {
       if (character.avatarMediaId && keep.has(character.avatarMediaId)) {
@@ -216,6 +216,14 @@ export async function purgeMediaIds(worldId: string | undefined, mediaIds: strin
       if (worldId && message.worldId !== worldId) return;
       const next = message.mediaIds.filter((id) => !keep.has(id));
       if (next.length !== message.mediaIds.length) message.mediaIds = next.length ? next : undefined;
+    });
+    await db.chatSettings.toCollection().modify((settings) => {
+      if (worldId && settings.worldId !== worldId) return;
+      if (settings.backgroundMediaId && keep.has(settings.backgroundMediaId)) delete settings.backgroundMediaId;
+    });
+    await db.stickers.toCollection().modify((sticker) => {
+      if (worldId && sticker.worldId !== worldId) return;
+      if (keep.has(sticker.mediaId)) sticker.mediaId = '';
     });
     for (const id of unique) {
       const row = await db.media.get(id);

@@ -1,24 +1,43 @@
 import { db, type ChatRoomSetting, type TypingSkinId } from './db';
+import { deleteMedia } from '../services/media/imageStorage';
 
-const DEFAULTS: Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'allowProactive' | 'bubbleCss'> = {
+const DEFAULTS: Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'placeholder'> = {
   typingSkinId: 'dots',
   typingText: '',
-  allowProactive: false,
-  bubbleCss: '',
+  placeholder: '',
 };
 
-export function chatSettingId(worldId: string, characterId: string) {
-  return `${worldId}:${characterId}`;
+export function chatSettingId(sessionId: string) {
+  return sessionId;
 }
 
-export async function getChatSettings(worldId: string, characterId: string): Promise<ChatRoomSetting> {
-  const id = chatSettingId(worldId, characterId);
+export async function getChatSettings(worldId: string, characterId: string, sessionId: string): Promise<ChatRoomSetting> {
+  const id = chatSettingId(sessionId);
   const existing = await db.chatSettings.get(id);
-  if (existing) return existing;
+  if (existing) {
+    return {
+      ...existing,
+      sessionId: existing.sessionId || sessionId,
+      placeholder: existing.placeholder ?? '',
+    };
+  }
+  const legacy = await db.chatSettings.get(`${worldId}:${characterId}`);
+  if (legacy) {
+    const migrated: ChatRoomSetting = {
+      ...legacy,
+      id,
+      sessionId,
+      placeholder: legacy.placeholder ?? '',
+      updatedAt: Date.now(),
+    };
+    await db.chatSettings.put(migrated);
+    return migrated;
+  }
   return {
     id,
     worldId,
     characterId,
+    sessionId,
     ...DEFAULTS,
     updatedAt: 0,
   };
@@ -27,25 +46,44 @@ export async function getChatSettings(worldId: string, characterId: string): Pro
 export async function saveChatSettings(
   worldId: string,
   characterId: string,
-  patch: Partial<Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'allowProactive' | 'bubbleCss'>>,
+  sessionId: string,
+  patch: Partial<Pick<ChatRoomSetting, 'typingSkinId' | 'typingText' | 'placeholder' | 'backgroundMediaId'>>,
 ): Promise<ChatRoomSetting> {
-  const current = await getChatSettings(worldId, characterId);
+  const current = await getChatSettings(worldId, characterId, sessionId);
+  const previousBg = current.backgroundMediaId;
   const next: ChatRoomSetting = {
     ...current,
     typingSkinId: patch.typingSkinId ?? current.typingSkinId,
     typingText: patch.typingText !== undefined ? patch.typingText : current.typingText,
-    allowProactive: patch.allowProactive ?? current.allowProactive,
-    bubbleCss: patch.bubbleCss !== undefined ? patch.bubbleCss : current.bubbleCss,
+    placeholder: patch.placeholder !== undefined ? patch.placeholder : current.placeholder,
+    backgroundMediaId: patch.backgroundMediaId !== undefined ? patch.backgroundMediaId : current.backgroundMediaId,
     updatedAt: Date.now(),
   };
+  if (patch.backgroundMediaId === '') delete next.backgroundMediaId;
   await db.chatSettings.put(next);
+  if (previousBg && previousBg !== next.backgroundMediaId) {
+    await deleteMedia(worldId, previousBg);
+  }
   return next;
 }
 
-export const TYPING_SKINS: Array<{ id: TypingSkinId; label: string }> = [
+export type TypingSkinOption = { id: TypingSkinId; label: string };
+
+export const TYPING_SKINS: TypingSkinOption[] = [
   { id: 'dots', label: '三点' },
   { id: 'wave', label: '波形' },
   { id: 'ink', label: '墨点' },
   { id: 'typewriter', label: '打字机' },
   { id: 'pulse', label: '心跳' },
 ];
+
+const extraSkins: TypingSkinOption[] = [];
+
+export function registerTypingSkin(skin: TypingSkinOption) {
+  if (TYPING_SKINS.some((item) => item.id === skin.id) || extraSkins.some((item) => item.id === skin.id)) return;
+  extraSkins.push(skin);
+}
+
+export function listTypingSkins() {
+  return [...TYPING_SKINS, ...extraSkins];
+}

@@ -50,6 +50,17 @@ export function registerMessageKind(handler: MessageKindHandler) {
 }
 
 export function contextLine(message: MessageRecord) {
+  if (message.kind === 'voice_text' || message.kind === 'voice') {
+    const spoken = message.payload?.transcript?.trim() || message.text?.trim();
+    return spoken ? `[语音] ${spoken}` : '[语音]';
+  }
+  if (message.kind === 'image_text' || message.kind === 'image' || message.kind === 'image_gen') {
+    const seen = message.payload?.description?.trim() || message.payload?.genPrompt?.trim() || message.text?.trim();
+    return seen ? `[图片] ${seen}` : '[图片]';
+  }
+  if (message.kind === 'sticker') {
+    return `[表情包] ${message.payload?.title || message.payload?.stickerId || '一张贴纸'}`;
+  }
   if (message.kind === 'text' && message.text?.trim()) {
     return message.text.trim();
   }

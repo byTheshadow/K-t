@@ -1,4 +1,4 @@
-type IconName = 'arrow' | 'plus' | 'minus' | 'close' | 'back' | 'spark' | 'image' | 'refresh' | 'grid' | 'paint' | 'gear' | 'door';
+type IconName = 'arrow' | 'plus' | 'minus' | 'close' | 'back' | 'spark' | 'image' | 'refresh' | 'grid' | 'paint' | 'gear' | 'door' | 'send';
 
 export function SvgIcon({ name, className }: { name: IconName; className?: string }) {
   const cls = className ? `ui-svg-icon ${className}` : 'ui-svg-icon';
@@ -68,6 +68,12 @@ export function SvgIcon({ name, className }: { name: IconName; className?: strin
         <svg className={cls} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="3" />
           <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
+        </svg>
+      );
+    case 'send':
+      return (
+        <svg className={cls} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M5 12h14M13 6l6 6-6 6" />
         </svg>
       );
     case 'door':
