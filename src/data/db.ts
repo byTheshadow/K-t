@@ -75,7 +75,22 @@ export type AppInstallRecord = {
   updatedAt: number;
 };
 export type WorldIdentity = { id: string; worldId: string; name: string; profile: string; updatedAt: number };
-export type CharacterRecord = { id: string; worldId: string; name: string; profile: string; avatarMediaId?: string; createdAt: number; updatedAt: number };
+export type CharacterKind = 'character' | 'npc';
+export type CharacterRelation = { to: string; label: string };
+export type CharacterRecord = {
+  id: string;
+  worldId: string;
+  name: string;
+  profile: string;
+  kind?: CharacterKind;
+  appearance?: string;
+  background?: string;
+  notes?: string;
+  relations?: CharacterRelation[];
+  avatarMediaId?: string;
+  createdAt: number;
+  updatedAt: number;
+};
 export type SessionRecord = { id: string; worldId: string; characterId: string; conversationType: ConversationType; title: string; createdAt: number; updatedAt: number };
 export type MessageKindId =
   | 'text'

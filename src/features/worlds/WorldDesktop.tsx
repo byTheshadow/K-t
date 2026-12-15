@@ -26,6 +26,7 @@ import { WorldStore } from './WorldStore';
 import { WorldInfoApp } from './WorldInfoApp';
 import { WorldClockApp } from './WorldClockApp';
 import { CalendarApp } from './CalendarApp';
+import { CharacterApp } from './CharacterApp';
 import { MessageApp } from '../message/MessageApp';
 import { engineClock, engineSummary, enterWorld, formatEngine, sealTimeEngine } from './timeEngine';
 import '../../styles/world-desktop.css';
@@ -105,6 +106,7 @@ export function WorldDesktop() {
   const [missing, setMissing] = useState(false);
   const [panel, setPanel] = useState<Panel>('none');
   const [openApp, setOpenApp] = useState<string>('');
+  const [rosterFocus, setRosterFocus] = useState('');
   const [uninstall, setUninstall] = useState<UninstallMode>(null);
   const [log, setLog] = useState('> state = void');
   const [logHot, setLogHot] = useState(false);
@@ -362,6 +364,7 @@ export function WorldDesktop() {
             else if (next.k === 'info') setPanel('settings');
             else if (next.k === 'store') setPanel('library');
             else if (next.k === 'app' && next.appId) {
+              setRosterFocus('');
               setOpenApp(next.appId);
               setPanel('app');
             }
@@ -426,6 +429,21 @@ export function WorldDesktop() {
         />
       ) : null}
 
+      {panel === 'app' && openApp === 'roster' ? (
+        <CharacterApp
+          key={rosterFocus || 'roster'}
+          world={world}
+          characters={characters}
+          focusId={rosterFocus || undefined}
+          onCharacters={setCharacters}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+            setRosterFocus('');
+          }}
+        />
+      ) : null}
+
       {panel === 'settings' ? (
         <WorldInfoApp
           world={world}
@@ -433,14 +451,15 @@ export function WorldDesktop() {
           characters={characters}
           onWorld={setWorld}
           onClose={() => setPanel('none')}
-          onOpenRoster={() => {
+          onOpenRoster={(characterId) => {
+            setRosterFocus(characterId ?? '');
             setOpenApp('roster');
             setPanel('app');
           }}
         />
       ) : null}
 
-      {panel === 'beautify' || (panel === 'app' && openApp !== 'message' && openApp !== 'time' && openApp !== 'calendar') ? (
+      {panel === 'beautify' || (panel === 'app' && openApp !== 'message' && openApp !== 'time' && openApp !== 'calendar' && openApp !== 'roster') ? (
         <div className={`desk-sheet${panel === 'beautify' ? ' is-ink' : ''}`} role="dialog" aria-modal="true">
           <header>
             <b>
@@ -588,17 +607,6 @@ export function WorldDesktop() {
           {panel === 'app' ? (
             <article className="desk-codex">
               <p>{catalogEntry(openApp)?.note}</p>
-              {openApp === 'roster' ? (
-                <ul>
-                  {characters.map((character) => (
-                    <li key={character.id}>
-                      <b>{character.name}</b>
-                      <span>{character.profile || '尚无简介'}</span>
-                    </li>
-                  ))}
-                  {characters.length === 0 ? <li>还没有写入角色。</li> : null}
-                </ul>
-              ) : null}
               {openApp === 'time' ? <p>{engineSummary(world.timeEngine)}</p> : null}
             </article>
           ) : null}

@@ -51,7 +51,7 @@ export const BUILTIN_APPS = [
     icon: 'character',
     note: '改角色、新增角色、管理 NPC。与身份 App 分开。',
     does: '为角色生成档案页，随剧情追加注释。',
-    changes: '角色卡仍可先钉上；完整编辑尚未接入。',
+    changes: '可增改删角色与 NPC；画像会压缩后落盘。身份仍在身份 App。',
   },
   {
     id: 'identity',

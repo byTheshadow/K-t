@@ -1,0 +1,37 @@
+.world-desk .ch-app{position:fixed;inset:0;overflow:auto}
+.ch-app{
+  --grey:var(--ink-muted);--line2:color-mix(in srgb,var(--ink) 28%,transparent);
+  --red:var(--accent);--serif:var(--font-display);--sans:var(--font-body);
+  --pad:clamp(16px,4vw,40px);
+  position:fixed;inset:0;z-index:40;overflow:auto;touch-action:auto;
+  background:var(--paper);color:var(--ink);font:400 16px/1.65 var(--sans);
+}
+.ch-app button,.ch-app input,.ch-app textarea,.ch-app select{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+.ch-app button{cursor:pointer;text-align:left}
+.ch-app textarea{resize:vertical;min-height:88px}
+.ch-app :focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.ch-wrap{max-width:760px;margin:0 auto;padding:0 var(--pad) calc(env(safe-area-inset-bottom,0px) + 40px)}
+.ch-micro{display:flex;flex-wrap:wrap;align-items:center;font-size:11px;letter-spacing:.06em;color:var(--grey);padding:calc(env(safe-area-inset-top,0px) + 16px) 0 8px}
+.ch-micro span,.ch-micro button{padding:0 10px;border-right:1px solid var(--line2);white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.ch-micro button:first-child,.ch-micro span:first-child{padding-left:0}
+.ch-micro .r{color:var(--red);font-weight:600}
+.ch-micro svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}
+.ch-app h1{margin:10px 0 8px;font:900 clamp(40px,9vw,84px)/.95 var(--serif);letter-spacing:-.045em}
+.ch-lede{margin:0 0 22px;max-width:32em;color:var(--grey);font-size:14px}
+.ch-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.ch-actions button,.ch-form .save,.ch-form .ghost{min-height:44px;padding:0 14px;border:1px solid var(--ink)}
+.ch-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
+.ch-list button{width:100%;display:flex;justify-content:space-between;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid var(--line2)}
+.ch-list .who{display:flex;gap:14px;align-items:center;min-width:0}
+.ch-list b{font:800 22px/1.2 var(--serif)}
+.ch-list span{font-size:13px;color:var(--grey)}
+.ch-av{width:56px;height:56px;overflow:hidden;border:1px solid var(--ink);flex:none;display:grid;place-items:center;font:800 20px/1 var(--serif)}
+.ch-av img{width:100%;height:100%;object-fit:cover}
+.ch-form .ch-av{width:120px;height:120px;margin:0 0 12px}
+.ch-form label{display:grid;gap:8px;margin:0 0 16px;font:600 13px/1.4 var(--sans)}
+.ch-form input,.ch-form textarea,.ch-form select{border-bottom:1px solid var(--ink);padding:10px 0;min-height:44px}
+.ch-rel{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-bottom:10px}
+.ch-form .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.ch-form .danger{border-color:var(--red);color:var(--red)}
+.ch-empty{color:var(--grey);margin:24px 0}
+@media (prefers-reduced-motion:reduce){.ch-app *{animation:none!important;transition:none!important}}
