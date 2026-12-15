@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { WorldRecord } from '../../data/db';
 import { listWorlds } from '../../data/worldRepository';
 import { HallSeaCanvas } from './HallSeaCanvas';
+import { leaveWorldsAtHall } from './timePresence';
 
 export function WorldHall() {
   const navigate = useNavigate();
@@ -13,10 +14,12 @@ export function WorldHall() {
   const pointerStart = useRef<number | null>(null);
 
   useEffect(() => {
-    void listWorlds().then((items) => {
+    void (async () => {
+      await leaveWorldsAtHall();
+      const items = await listWorlds();
       setWorlds(items);
       setActiveIndex(0);
-    });
+    })();
   }, []);
 
   useEffect(() => {

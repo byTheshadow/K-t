@@ -24,7 +24,10 @@ import { SvgIcon } from '../../components/SvgIcon';
 import { VoidDeskCanvas } from './VoidDeskCanvas';
 import { WorldStore } from './WorldStore';
 import { WorldInfoApp } from './WorldInfoApp';
+import { WorldClockApp } from './WorldClockApp';
+import { CalendarApp } from './CalendarApp';
 import { MessageApp } from '../message/MessageApp';
+import { engineClock, engineSummary, enterWorld, formatEngine, sealTimeEngine } from './timeEngine';
 import '../../styles/world-desktop.css';
 
 type Panel = 'none' | 'library' | 'beautify' | 'settings' | 'app';
@@ -42,22 +45,11 @@ type PinDef = {
   left?: boolean;
 };
 
-function pad(n: number) {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function elapsedClock(from: number) {
-  const ms = Math.max(0, Date.now() - from);
-  const s = Math.floor(ms / 1000);
-  return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(Math.floor((ms % 1000) / 40))}`;
-}
-
-function timeSummary(engine: unknown) {
-  if (!engine || typeof engine !== 'object') return '尚未写入时间规则。';
-  const calendar = engine as { era?: string; mode?: string; face?: string; speed?: number };
-  const face = calendar.face === 'guofeng' ? '古风历' : calendar.face === 'xihuan' ? '西幻历' : calendar.face === 'custom' ? '自拟历' : '公历';
-  const mode = calendar.mode === 'sync' ? '与现实同步' : calendar.mode === 'free' ? '只在进入时计时' : '自定义流速';
-  return `${calendar.era?.trim() || '未名纪年'} · ${face} · ${mode}${typeof calendar.speed === 'number' ? ` · ×${calendar.speed}` : ''}`;
+function deskClockLabel(engine: unknown, nowMs: number) {
+  const sealed = sealTimeEngine(engine, nowMs);
+  const clock = engineClock(sealed, nowMs);
+  const formatted = formatEngine(sealed, clock);
+  return `${formatted.civil}`;
 }
 
 function luminance(hex: string) {
@@ -134,6 +126,8 @@ export function WorldDesktop() {
         setWorld(null);
         return;
       }
+      const entered = { ...next, timeEngine: enterWorld(next.timeEngine) };
+      await putWorld(entered);
       const [nextIdentity, nextCharacters, nextInstalls] = await Promise.all([
         getWorldIdentity(worldId),
         listWorldCharacters(worldId),
@@ -141,11 +135,11 @@ export function WorldDesktop() {
       ]);
       if (!alive) return;
       setMissing(false);
-      setWorld(next);
+      setWorld(entered);
       setIdentity(nextIdentity);
       setCharacters(nextCharacters);
       setInstalls(nextInstalls);
-      applyWorldTheme(next.theme);
+      applyWorldTheme(entered.theme);
     })();
     return () => {
       alive = false;
@@ -156,7 +150,7 @@ export function WorldDesktop() {
   useEffect(() => {
     if (!world) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const tick = () => setClock(elapsedClock(world.createdAt));
+    const tick = () => setClock(deskClockLabel(world.timeEngine, Date.now()));
     tick();
     const id = window.setInterval(tick, reduced ? 1000 : 40);
     return () => window.clearInterval(id);
@@ -349,7 +343,7 @@ export function WorldDesktop() {
         <div className="clk">
           <u />
           <span>{clock}</span>
-          <small>世界诞生后 · {world.timeEngine ? timeSummary(world.timeEngine) : '时间尚未设定'}</small>
+          <small>{engineSummary(world.timeEngine)}</small>
         </div>
       </div>
       <div className="vt" aria-hidden="true">
@@ -410,15 +404,47 @@ export function WorldDesktop() {
         />
       ) : null}
 
-      {panel === 'beautify' || panel === 'settings' || (panel === 'app' && openApp !== 'message') ? (
+      {panel === 'app' && openApp === 'time' ? (
+        <WorldClockApp
+          world={world}
+          onWorld={setWorld}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+          }}
+        />
+      ) : null}
+
+      {panel === 'app' && openApp === 'calendar' ? (
+        <CalendarApp
+          world={world}
+          characters={characters}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+          }}
+        />
+      ) : null}
+
+      {panel === 'settings' ? (
+        <WorldInfoApp
+          world={world}
+          identity={identity}
+          characters={characters}
+          onWorld={setWorld}
+          onClose={() => setPanel('none')}
+          onOpenRoster={() => {
+            setOpenApp('roster');
+            setPanel('app');
+          }}
+        />
+      ) : null}
+
+      {panel === 'beautify' || (panel === 'app' && openApp !== 'message' && openApp !== 'time' && openApp !== 'calendar') ? (
         <div className={`desk-sheet${panel === 'beautify' ? ' is-ink' : ''}`} role="dialog" aria-modal="true">
           <header>
             <b>
-              {panel === 'beautify'
-                ? '美化'
-                : panel === 'settings'
-                  ? '世界'
-                  : catalogEntry(openApp)?.name ?? '应用'}
+              {panel === 'beautify' ? '美化' : catalogEntry(openApp)?.name ?? '应用'}
             </b>
             <button type="button" className="desk-text-btn" onClick={() => setPanel('none')} aria-label="关闭">
               <SvgIcon name="close" />
@@ -559,10 +585,6 @@ export function WorldDesktop() {
             </form>
           ) : null}
 
-          {panel === 'settings' ? (
-            <WorldInfoApp world={world} identity={identity} characters={characters} />
-          ) : null}
-
           {panel === 'app' ? (
             <article className="desk-codex">
               <p>{catalogEntry(openApp)?.note}</p>
@@ -577,7 +599,7 @@ export function WorldDesktop() {
                   {characters.length === 0 ? <li>还没有写入角色。</li> : null}
                 </ul>
               ) : null}
-              {openApp === 'time' ? <p>{timeSummary(world.timeEngine)} 完整时钟运行会在后续接上。</p> : null}
+              {openApp === 'time' ? <p>{engineSummary(world.timeEngine)}</p> : null}
             </article>
           ) : null}
         </div>

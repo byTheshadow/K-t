@@ -2,6 +2,7 @@ import type { CharacterRecord, MessageKindId, MessagePayload, WorldIdentity, Wor
 import { recentMessages, type ContextScope } from '../../data/scopedRepository';
 import { contextLine } from '../../features/message/messageKinds';
 import { requestTextCompletion, type ChatMessage } from './textProvider';
+import { aiTimeLine } from '../../features/worlds/timeEngine';
 
 function clip(value: string, max: number) {
   const text = value.trim();
@@ -46,6 +47,7 @@ export async function requestCharacterReply(input: {
       role: 'system',
       content: [
         `你正在「${input.world.name}」这个世界里，以角色「${input.character.name}」的身份用手机发线上消息。`,
+        aiTimeLine(input.world.timeEngine),
         '只输出角色会发出去的内容，不要解释、不要标签、不要扮演系统。',
         '默认发一条文字短信。若要发语音，第一行只写 VOICE，第二行写说出口的话。若要发一张照片，第一行只写 PHOTO，第二行写照片里能看见的画面。语音和照片对双方来说都是真实媒体。',
         input.nudge ? input.nudge : '',

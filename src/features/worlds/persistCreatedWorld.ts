@@ -5,6 +5,7 @@ import { mediaRecordFromPrepared } from '../../services/media/imageStorage';
 import { worldThemeFromGlobal } from '../../services/theme/theme';
 import type { Draft } from './worldDraft';
 import type { CharacterDraft } from './worldCreationContent';
+import { sealTimeEngine } from './timeEngine';
 
 function profileOf(character: CharacterDraft) {
   return [character.appearance, character.background, character.notes].map((part) => part.trim()).filter(Boolean).join('\n');
@@ -40,7 +41,7 @@ export async function persistCreatedWorld(draft: Draft): Promise<WorldRecord> {
     updatedAt: now,
     themeId: 'default-deconstructed',
     theme,
-    timeEngine: draft.calendar,
+    timeEngine: sealTimeEngine(draft.calendar, now),
     loreEntries: draft.lore
       .filter((entry) => entry.content.trim())
       .map((entry) => ({ id: entry.id, keys: entry.keys, content: entry.content, ai: entry.ai })),

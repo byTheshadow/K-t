@@ -38,6 +38,29 @@ export type WorldRecord = {
   timeEngine?: unknown;
   loreEntries?: Array<{ id: string; keys: string[]; content: string; ai?: boolean }>;
   places?: string[];
+  rules?: string;
+};
+
+export type CalendarAuthorKind = 'user' | 'character';
+export type CalendarRecur = 'none' | 'day' | 'week' | 'month' | 'year';
+export type CalendarEventRecord = {
+  id: string;
+  worldId: string;
+  authorKind: CalendarAuthorKind;
+  characterId?: string;
+  relatedCharacterIds: string[];
+  title: string;
+  notes: string;
+  allDay: boolean;
+  startTick: number;
+  endTick: number;
+  recur: CalendarRecur;
+  untilTick: number | null;
+  seriesId: string;
+  skipTicks: number[];
+  occurred: boolean;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type AppInstallRecord = {
@@ -141,6 +164,7 @@ class KtDatabase extends Dexie {
   appInstalls!: EntityTable<AppInstallRecord, 'id'>;
   chatSettings!: EntityTable<ChatRoomSetting, 'id'>;
   stickers!: EntityTable<StickerRecord, 'id'>;
+  calendarEvents!: EntityTable<CalendarEventRecord, 'id'>;
 
   constructor() {
     super('kt-worlds');
@@ -198,6 +222,22 @@ class KtDatabase extends Dexie {
       appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
       chatSettings: 'id, worldId, sessionId, characterId, [worldId+sessionId], updatedAt',
       stickers: 'id, worldId, createdAt',
+    });
+    this.version(6).stores({
+      worlds: 'id, name, createdAt, updatedAt',
+      identities: 'id, worldId',
+      characters: 'id, worldId, updatedAt',
+      sessions: 'id, worldId, characterId, [worldId+characterId+conversationType], updatedAt',
+      messages: 'id, worldId, characterId, sessionId, [worldId+characterId+conversationType+sessionId+createdAt], createdAt',
+      memories: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      worldBook: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      knowledge: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      media: 'id, worldId, createdAt',
+      settings: 'key, updatedAt',
+      appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
+      chatSettings: 'id, worldId, sessionId, characterId, [worldId+sessionId], updatedAt',
+      stickers: 'id, worldId, createdAt',
+      calendarEvents: 'id, worldId, startTick, seriesId, [worldId+startTick]',
     });
   }
 }

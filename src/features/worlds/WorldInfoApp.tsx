@@ -1,130 +1,226 @@
 import { useState } from 'react';
 import type { CharacterRecord, WorldIdentity, WorldRecord } from '../../data/db';
+import { putWorld } from '../../data/worldRepository';
+import { SvgIcon } from '../../components/SvgIcon';
+import { engineSummary } from './timeEngine';
+import './world-info.css';
 
 const TABS = [
-  ['name', '名称', 'Name'],
-  ['era', '纪年', 'Era'],
-  ['rule', '规则', 'Rules'],
-  ['place', '地点', 'Places'],
-  ['resident', '居民', 'Residents'],
-  ['clue', '线索', 'Clues'],
+  ['name', '名称'],
+  ['bg', '背景'],
+  ['rule', '规则'],
+  ['place', '地点'],
+  ['resident', '居民'],
+  ['clue', '线索'],
 ] as const;
 
-function timeSummary(engine: unknown) {
-  if (!engine || typeof engine !== 'object') return '尚未写入时间规则。';
-  const calendar = engine as { era?: string; mode?: string; face?: string; speed?: number };
-  const face =
-    calendar.face === 'guofeng' ? '古风历' : calendar.face === 'xihuan' ? '西幻历' : calendar.face === 'custom' ? '自拟历' : '公历';
-  const mode = calendar.mode === 'sync' ? '与现实同步' : calendar.mode === 'free' ? '只在进入时计时' : '自定义流速';
-  return `${calendar.era?.trim() || '未名纪年'} · ${face} · ${mode}${typeof calendar.speed === 'number' ? ` · ×${calendar.speed}` : ''}`;
+function newId() {
+  return crypto.randomUUID();
 }
 
 export function WorldInfoApp({
   world,
   identity,
   characters,
+  onWorld,
+  onClose,
+  onOpenRoster,
 }: {
   world: WorldRecord;
   identity?: WorldIdentity;
   characters: CharacterRecord[];
+  onWorld: (world: WorldRecord) => void;
+  onClose: () => void;
+  onOpenRoster: (characterId?: string) => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('name');
-  const name = world.name.trim() || '未名';
-  const chars = [...name].slice(0, 6);
-  const filled =
-    Number(!!world.name.trim()) +
-    Number(!!world.timeEngine) +
-    Number(!!world.description?.trim()) +
-    Number((world.places?.length ?? 0) > 0) +
-    Number(characters.length > 0) +
-    Number((world.loreEntries?.length ?? 0) > 0);
+  const [name, setName] = useState(world.name);
+  const [description, setDescription] = useState(world.description ?? '');
+  const [rules, setRules] = useState(world.rules ?? '');
+  const [places, setPlaces] = useState<string[]>(world.places?.length ? [...world.places] : []);
+  const [lore, setLore] = useState(
+    (world.loreEntries ?? []).map((entry) => ({ ...entry, keys: [...entry.keys] })),
+  );
+
+  async function persist(patch: Partial<WorldRecord>) {
+    const next = { ...world, ...patch, updatedAt: Date.now() };
+    await putWorld(next);
+    onWorld(next);
+  }
 
   return (
-    <div className="world-info">
-      <div className="wi-poster" aria-hidden="true">
-        <h2 className="wi-title">
-          {chars.map((ch, i) => (
-            <span key={`${ch}${i}`} className={`t${i % 3}`}>
-              {ch}
-            </span>
-          ))}
-        </h2>
-        <p className="wi-meta">
-          No-{String(filled).padStart(2, '0')} / 06 · {timeSummary(world.timeEngine)}
-        </p>
-      </div>
-      <nav className="wi-rail" role="tablist" aria-label="世界信息">
-        {TABS.map(([id, zh]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-            {zh}
+    <section className="wi-app" aria-label="世界">
+      <div className="wi-wrap">
+        <div className="wi-micro">
+          <button type="button" onClick={onClose} aria-label="关闭">
+            <SvgIcon name="close" />
+            关闭
           </button>
-        ))}
-      </nav>
-      <section className="wi-panel" role="tabpanel">
-        {tab === 'name' ? (
-          <>
-            <h3>名称</h3>
-            <p>给世界一个名字。每个字拆成墨块、描边、点阵。创建向导里已经写下的，这里只读。</p>
-            <b className="wi-big">{name}</b>
-            <p>{world.description?.trim() ? world.description.trim().slice(0, 80) : '还没有一句话。'}</p>
-          </>
-        ) : null}
-        {tab === 'era' ? (
-          <>
-            <h3>纪年</h3>
-            <p>选一种纪年方式，再定下今年是第几年。规则来自创建时的时间引擎。</p>
-            <b className="wi-big">{timeSummary(world.timeEngine)}</b>
-          </>
-        ) : null}
-        {tab === 'rule' ? (
-          <>
-            <h3>规则</h3>
-            <p>这个世界已经写下的背景。不在这里新加未确认字段。</p>
-            <p>{world.description?.trim() || '还没有写下世界观背景。'}</p>
-          </>
-        ) : null}
-        {tab === 'place' ? (
-          <>
-            <h3>地点</h3>
-            <p>地点是点。当前只展示创建时记下的地名。</p>
-            <ul>
-              {(world.places ?? []).map((place) => (
-                <li key={place}>{place}</li>
-              ))}
-              {(world.places ?? []).length === 0 ? <li className="empty">还是空的。</li> : null}
-            </ul>
-          </>
-        ) : null}
-        {tab === 'resident' ? (
-          <>
-            <h3>居民</h3>
-            <p>居民是方块。身份与角色分开。</p>
-            <ul>
-              <li>
-                身份 · {identity?.name.trim() || '进入后再决定'}
-              </li>
-              {characters.map((character) => (
-                <li key={character.id}>{character.name}</li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-        {tab === 'clue' ? (
-          <>
-            <h3>线索</h3>
-            <p>线索是红星。世界书条目当作已经钉住的线索。</p>
-            <ul>
-              {(world.loreEntries ?? []).map((entry) => (
-                <li key={entry.id}>
-                  <b>{entry.keys.join(' / ') || '条目'}</b>
-                  <span>{entry.content}</span>
-                </li>
-              ))}
-              {(world.loreEntries ?? []).length === 0 ? <li className="empty">还没有线索。</li> : null}
-            </ul>
-          </>
-        ) : null}
-      </section>
-    </div>
+          <span className="r">世界</span>
+          <span>{world.name.trim() || '未名'}</span>
+          <span>名称、背景、规则、地点、线索可改</span>
+        </div>
+        <h1>{name.trim() || '未名'}</h1>
+        <p className="wi-lede">时间只在世界时钟里改。居民从这里进角色 App。不要把海报点阵再搬到顶上。</p>
+        <nav className="wi-rail" role="tablist" aria-label="世界信息">
+          {TABS.map(([id, zh]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {zh}
+            </button>
+          ))}
+        </nav>
+        <section className="wi-panel" role="tabpanel">
+          {tab === 'name' ? (
+            <>
+              <h2>名称</h2>
+              <p className="note">这个世界怎么被称呼。</p>
+              <label>
+                名称
+                <input value={name} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <button type="button" className="wi-save" onClick={() => void persist({ name: name.trim() || '未名' })}>
+                保存名称
+              </button>
+            </>
+          ) : null}
+          {tab === 'bg' ? (
+            <>
+              <h2>一句话 / 背景</h2>
+              <p className="note">创建时写下的背景可以在这里改长。</p>
+              <label>
+                背景
+                <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+              </label>
+              <button type="button" className="wi-save" onClick={() => void persist({ description: description.trim() })}>
+                保存背景
+              </button>
+            </>
+          ) : null}
+          {tab === 'rule' ? (
+            <>
+              <h2>规则</h2>
+              <p className="note">这个世界怎么运转。不是时间引擎。</p>
+              <label>
+                规则
+                <textarea value={rules} onChange={(e) => setRules(e.target.value)} />
+              </label>
+              <button type="button" className="wi-save" onClick={() => void persist({ rules: rules.trim() })}>
+                保存规则
+              </button>
+            </>
+          ) : null}
+          {tab === 'place' ? (
+            <>
+              <h2>地点</h2>
+              <p className="note">地点是点。可增改删。</p>
+              <ul className="wi-list">
+                {places.map((place, index) => (
+                  <li key={index}>
+                    <div className="row">
+                      <input
+                        value={place}
+                        onChange={(e) => setPlaces(places.map((item, i) => (i === index ? e.target.value : item)))}
+                      />
+                      <button type="button" className="ghost" onClick={() => setPlaces(places.filter((_, i) => i !== index))}>
+                        删
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="wi-add" onClick={() => setPlaces([...places, ''])}>
+                加一个地点
+              </button>
+              <button
+                type="button"
+                className="wi-save"
+                onClick={() => void persist({ places: places.map((item) => item.trim()).filter(Boolean) })}
+              >
+                保存地点
+              </button>
+            </>
+          ) : null}
+          {tab === 'resident' ? (
+            <>
+              <h2>居民</h2>
+              <p className="note">只展示。改人去角色 App。身份仍是你自己。</p>
+              <div className="wi-people">
+                <p>
+                  <b>身份 · {identity?.name.trim() || '进入后再决定'}</b>
+                </p>
+                {characters.map((character) => (
+                  <button key={character.id} type="button" onClick={() => onOpenRoster(character.id)}>
+                    <b>{character.name}</b>
+                    <span>打开角色</span>
+                  </button>
+                ))}
+                {characters.length === 0 ? <p className="note">还没有写入角色。</p> : null}
+              </div>
+            </>
+          ) : null}
+          {tab === 'clue' ? (
+            <>
+              <h2>线索</h2>
+              <p className="note">世界书条目。关键词命中才会进对话。</p>
+              <ul className="wi-list">
+                {lore.map((entry, index) => (
+                  <li key={entry.id}>
+                    <label>
+                      关键词（用顿号或逗号分开）
+                      <input
+                        value={entry.keys.join('、')}
+                        onChange={(e) =>
+                          setLore(
+                            lore.map((item, i) =>
+                              i === index
+                                ? { ...item, keys: e.target.value.split(/[、,，]/).map((k) => k.trim()).filter(Boolean) }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <div className="row">
+                      <textarea
+                        value={entry.content}
+                        onChange={(e) =>
+                          setLore(lore.map((item, i) => (i === index ? { ...item, content: e.target.value } : item)))
+                        }
+                      />
+                      <button type="button" className="ghost" onClick={() => setLore(lore.filter((_, i) => i !== index))}>
+                        删
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="wi-add"
+                onClick={() => setLore([...lore, { id: newId(), keys: [], content: '', ai: false }])}
+              >
+                加一条线索
+              </button>
+              <button
+                type="button"
+                className="wi-save"
+                onClick={() =>
+                  void persist({
+                    loreEntries: lore
+                      .map((entry) => ({ ...entry, content: entry.content.trim(), keys: entry.keys.filter(Boolean) }))
+                      .filter((entry) => entry.content || entry.keys.length),
+                  })
+                }
+              >
+                保存线索
+              </button>
+            </>
+          ) : null}
+          {tab === 'name' || tab === 'bg' || tab === 'rule' ? (
+            <p className="wi-era">{engineSummary(world.timeEngine)}</p>
+          ) : null}
+        </section>
+      </div>
+    </section>
   );
 }

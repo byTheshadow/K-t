@@ -1,5 +1,6 @@
 import { db, type AppInstallRecord } from './db';
 import { deleteMessageMediaForWorld } from './dataMaintenance';
+import { clearCalendarForWorld } from './calendarRepository';
 
 export const APP_CATEGORIES = {
   story: '故事',
@@ -27,8 +28,8 @@ export const BUILTIN_APPS = [
     frame: 'frame',
     icon: 'calendar',
     note: '功能性日程与将发生的事，不是世界日历规则编辑器。',
-    does: '记下将发生的事件，按世界时间排序。',
-    changes: '日程尚未接入；钉可以先留在桌面上。',
+    does: '记下将发生的事件，按世界 tick 排序。用户和角色都能写。',
+    changes: '月与日视图；简单重复；过了的事仍留在日历里。',
   },
   {
     id: 'settings',
@@ -70,9 +71,9 @@ export const BUILTIN_APPS = [
     category: 'time',
     frame: 'orb',
     icon: 'clock',
-    note: '核对该世界时间引擎此刻走到哪里。',
-    does: '显示纪年、日历与流速；完整走动尚未接入。',
-    changes: '入口上会看见世界时间摘要。',
+    note: '核对该世界时间引擎此刻走到哪里，并编辑怎么走。',
+    does: '显示纪年与此刻；可拨钟、改流速、改一天几小时。跟现实同步时不能拨钟。',
+    changes: '回大厅会按规则暂停或继续；AI 只拿此刻，不拿整份历法。',
   },
   {
     id: 'lightcone',
@@ -134,6 +135,7 @@ export async function hideApp(worldId: string, appId: string) {
 }
 
 export async function clearAppData(worldId: string, appId: string) {
+  if (appId === 'calendar') await clearCalendarForWorld(worldId);
   if (appId === 'message') {
     await deleteMessageMediaForWorld(worldId);
     await db.transaction('rw', db.sessions, db.messages, db.chatSettings, db.stickers, async () => {

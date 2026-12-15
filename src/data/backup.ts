@@ -4,7 +4,7 @@ import { prepareImage, revokeMediaObjectUrls } from '../services/media/imageStor
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
-const EXTRA_TABLES = ['appInstalls', 'chatSettings', 'stickers'] as const;
+const EXTRA_TABLES = ['appInstalls', 'chatSettings', 'stickers', 'calendarEvents'] as const;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 type EncodedMedia = Omit<MediaRecord, 'blob' | 'thumbnailBlob'> & { blob: string; thumbnailBlob?: string };
@@ -81,6 +81,10 @@ function validBackup(backup: Backup): boolean {
   if (Array.isArray(stickers) && stickers.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
     return false;
   }
+  const calendarEvents = backup.tables.calendarEvents;
+  if (Array.isArray(calendarEvents) && calendarEvents.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
+    return false;
+  }
   return true;
 }
 
@@ -129,7 +133,7 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
     }));
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
-  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.stickers as Table<unknown, string>, db.media as Table<unknown, string>];
+  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.stickers as Table<unknown, string>, db.calendarEvents as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
     revokeMediaObjectUrls((await db.media.toCollection().primaryKeys()).map(String));
     await db.transaction('rw', tables, async () => {
@@ -141,6 +145,8 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
       if (Array.isArray(chatSettings) && chatSettings.length) await db.chatSettings.bulkAdd(chatSettings as never[]);
       const stickers = parsed.tables.stickers;
       if (Array.isArray(stickers) && stickers.length) await db.stickers.bulkAdd(stickers as never[]);
+      const calendarEvents = parsed.tables.calendarEvents;
+      if (Array.isArray(calendarEvents) && calendarEvents.length) await db.calendarEvents.bulkAdd(calendarEvents as never[]);
       await db.media.bulkAdd(media);
     });
   } catch (error) { throw storageError(error); }

@@ -1,0 +1,51 @@
+.world-desk .cal-app{position:fixed;inset:0;overflow:auto}
+.cal-app{
+  --grey:var(--ink-muted);--line2:color-mix(in srgb,var(--ink) 28%,transparent);
+  --red:var(--accent);--serif:var(--font-display);--sans:var(--font-body);--mono:var(--font-mono);
+  --pad:clamp(16px,4vw,40px);
+  position:fixed;inset:0;z-index:40;overflow:auto;touch-action:auto;
+  background:var(--paper);color:var(--ink);font:400 15px/1.6 var(--sans);
+}
+.cal-app button,.cal-app input,.cal-app select,.cal-app textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0;-webkit-appearance:none;appearance:none}
+.cal-app button{cursor:pointer;text-align:left}
+.cal-app textarea{resize:vertical;min-height:72px}
+.cal-app :focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.cal-wrap{max-width:920px;margin:0 auto;padding:0 var(--pad) calc(env(safe-area-inset-bottom,0px) + 28px)}
+.cal-micro{display:flex;flex-wrap:wrap;align-items:center;font-size:11px;letter-spacing:.06em;color:var(--grey);padding:calc(env(safe-area-inset-top,0px) + 16px) 0 8px}
+.cal-micro span,.cal-micro button{padding:0 10px;border-right:1px solid var(--line2);white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.cal-micro span:first-child,.cal-micro button:first-child{padding-left:0;border-left:0}
+.cal-micro .r{color:var(--red);font-weight:600;border:0}
+.cal-micro svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}
+.cal-hd{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;padding:12px 0 20px;border-bottom:1px solid var(--ink)}
+.cal-hd h1{margin:0;font:900 clamp(36px,8vw,72px)/.95 var(--serif);letter-spacing:-.04em}
+.cal-hd p{margin:8px 0 0;font:400 13px/1.5 var(--sans);color:var(--grey);max-width:28em}
+.cal-hd-nav{display:flex;gap:8px;align-items:center}
+.cal-hd-nav button{min-height:44px;padding:0 10px;border:1px solid var(--ink)}
+.cal-week{display:grid;gap:1px;margin-top:18px;background:var(--line2);border:1px solid var(--ink)}
+.cal-week-hd,.cal-days{display:grid;grid-template-columns:repeat(var(--wk,7),minmax(0,1fr))}
+.cal-week-hd span{padding:8px 6px;font:400 11px/1 var(--mono);background:var(--paper)}
+.cal-days button{
+  min-height:72px;padding:8px;background:var(--paper);display:flex;flex-direction:column;align-items:flex-start;gap:4px;
+}
+.cal-days button.is-out{opacity:.28;pointer-events:none}
+.cal-days button.is-today{box-shadow:inset 0 0 0 2px var(--red)}
+.cal-days b{font:700 16px/1 var(--serif)}
+.cal-days i{font-style:normal;font-size:11px;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cal-days i.is-done{text-decoration:line-through;opacity:.7}
+.cal-day{margin-top:18px}
+.cal-allday{display:flex;flex-direction:column;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
+.cal-allday button,.cal-slot button,.cal-event{width:100%;padding:8px 0;border-bottom:1px dashed var(--line2)}
+.cal-slot{display:grid;grid-template-columns:56px 1fr;gap:10px;min-height:44px;border-bottom:1px solid var(--line2)}
+.cal-slot small{font:400 11px/1 var(--mono);padding-top:10px;color:var(--grey)}
+.cal-author{font-size:11px;color:var(--grey)}
+.cal-form{position:fixed;inset:auto 0 0;z-index:41;max-height:86vh;overflow:auto;padding:16px var(--pad) calc(env(safe-area-inset-bottom,0px) + 20px);border-top:1px solid var(--ink);background:var(--paper)}
+.cal-form h2{margin:0 0 12px;font:800 22px/1.2 var(--serif)}
+.cal-form label{display:grid;gap:6px;margin:10px 0;font:600 13px/1.4 var(--sans)}
+.cal-form input,.cal-form select,.cal-form textarea{border:1px solid var(--ink);padding:10px 12px;min-height:44px}
+.cal-form .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.cal-form .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.cal-form .actions button{min-height:44px;padding:0 14px;border:1px solid var(--ink)}
+.cal-form .actions button.primary{background:var(--ink);color:var(--paper)}
+.cal-form .actions button.danger{border-color:var(--red);color:var(--red)}
+.cal-empty{margin:24px 0;color:var(--grey)}
+@media (prefers-reduced-motion:reduce){.cal-app *{animation:none!important;transition:none!important}}

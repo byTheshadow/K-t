@@ -112,7 +112,7 @@ export type WorldClock = {
 
 export const pad2 = (value: number) => String(value).padStart(2, '0');
 
-const clampInt = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+export const clampInt = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** 某一年实际使用的月份表：开启闰期且命中间隔年时，在年末追加一段闰期。 */
 export function monthsOf(calendar: CalendarDraft, year: number): MonthDef[] {
