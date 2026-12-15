@@ -196,7 +196,7 @@ export function CharacterApp({
                   const nm = character.name.trim();
                   const sub = blurb(character);
                   return (
-                    <li key={character.id}>
+                    <li key={character.id} style={{ '--i': index } as CSSProperties}>
                       <button
                         className={`rw${hitId === character.id ? ' hit' : ''}`}
                         type="button"
