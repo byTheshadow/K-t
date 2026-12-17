@@ -30,6 +30,12 @@ export type WorldThemeTokens = {
   starGrain?: number;
   starMeteor?: boolean;
   voidGlyphs?: string;
+  pinPaper?: string;
+  pinSurface?: string;
+  pinAccent?: string;
+  pinInk?: string;
+  pinInkMuted?: string;
+  pinLine?: string;
 };
 
 export type WorldRecord = {

@@ -353,11 +353,9 @@ export function WorldInfoApp({
           <span>意识之海</span>
           <span>世界信息</span>
           <span className={`rec${dirty ? ' d' : ''}`}>{dirty ? '未保存' : '已保存'}</span>
-          <span>
-            <button type="button" onClick={onClose}>
-              关闭
-            </button>
-          </span>
+          <button type="button" className="wi-close" onClick={onClose} aria-label="关闭世界信息">
+            关闭
+          </button>
         </p>
         <div className="wi-ttl">
           <h1

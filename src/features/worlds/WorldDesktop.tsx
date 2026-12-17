@@ -19,6 +19,8 @@ import {
   defaultTheme,
   invertWorldPolarity,
   normalizeWorldTheme,
+  snapshotPinPalette,
+  withPinPaper,
   withStarfieldPaper,
   type StarAccentToken,
   type WorldTheme,
@@ -255,8 +257,19 @@ export function WorldDesktop() {
   }
 
   function patchTheme(partial: Partial<WorldTheme>) {
-    let next = normalizeWorldTheme({ ...theme, ...partial });
-    if (next.shell === 'starfield') next = withStarfieldPaper(next);
+    const prev = theme;
+    let next = normalizeWorldTheme({ ...prev, ...partial });
+    const toStar = prev.shell !== 'starfield' && next.shell === 'starfield';
+    const toPin = prev.shell === 'starfield' && next.shell !== 'starfield';
+    if (toStar) {
+      next = withStarfieldPaper({ ...snapshotPinPalette(prev), ...partial, shell: 'starfield' });
+    } else if (toPin) {
+      next = withPinPaper({ ...next, shell: 'pin' });
+    } else if (next.shell === 'starfield') {
+      next = withStarfieldPaper(next);
+    } else {
+      next = snapshotPinPalette(next);
+    }
     void saveTheme(next);
   }
 
@@ -347,7 +360,7 @@ export function WorldDesktop() {
   return (
     <main
       ref={stageRef}
-      className={`world-desk stage${night ? '' : ' is-paper'}${theme.shell === 'starfield' ? ' is-starfield' : ''}`}
+      className={`world-desk stage${night ? '' : ' is-paper'}${theme.shell === 'starfield' ? ' is-starfield s1 s2 s3 s5' : ''}`}
       aria-label={`${world.name} · 空世界`}
     >
       <h1 className="vh">虚无</h1>

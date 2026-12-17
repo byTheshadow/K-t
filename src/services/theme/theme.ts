@@ -39,6 +39,12 @@ export type WorldTheme = {
   starGrain: number;
   starMeteor: boolean;
   voidGlyphs: string;
+  pinPaper: string;
+  pinSurface: string;
+  pinAccent: string;
+  pinInk: string;
+  pinInkMuted: string;
+  pinLine: string;
 };
 
 export const defaultTheme: AppTheme = {
@@ -93,15 +99,20 @@ export function normalizeTheme(value: Partial<AppTheme>): AppTheme {
   };
 }
 
+const STARFIELD_PAPER = '#050509';
+
 export function worldThemeFromGlobal(value: Partial<AppTheme>): WorldTheme {
   const theme = normalizeTheme(value);
+  const surface = mixHex(theme.paper, '#ffffff', 78);
+  const inkMuted = mixHex(theme.ink, theme.paper, 48);
+  const line = mixHex(theme.ink, theme.paper, 18);
   return {
     paper: theme.paper,
     accent: theme.accent,
     ink: theme.ink,
-    surface: mixHex(theme.paper, '#ffffff', 78),
-    inkMuted: mixHex(theme.ink, theme.paper, 48),
-    line: mixHex(theme.ink, theme.paper, 18),
+    surface,
+    inkMuted,
+    line,
     radius: 'none',
     border: 'ink',
     texture: 'grain',
@@ -115,26 +126,41 @@ export function worldThemeFromGlobal(value: Partial<AppTheme>): WorldTheme {
     starGrain: 50,
     starMeteor: true,
     voidGlyphs: '虚空',
+    pinPaper: theme.paper,
+    pinSurface: surface,
+    pinAccent: theme.accent,
+    pinInk: theme.ink,
+    pinInkMuted: inkMuted,
+    pinLine: line,
   };
 }
 
 export function normalizeWorldTheme(value: Partial<WorldTheme> | Partial<AppTheme> | undefined): WorldTheme {
   const base = worldThemeFromGlobal(value ?? {});
   const next = (value ?? {}) as Partial<WorldTheme>;
+  const shell = SHELLS.includes(next.shell as DeskShellToken) ? (next.shell as DeskShellToken) : base.shell;
+  const paper = hex(next.paper, base.paper);
+  const accent = hex(next.accent, base.accent);
+  const ink = hex(next.ink, base.ink);
+  const surface = hex(next.surface, base.surface);
+  const inkMuted = hex(next.inkMuted, base.inkMuted);
+  const line = hex(next.line, base.line);
+  const liveIsNight = paper.toLowerCase() === STARFIELD_PAPER;
+  const pinSource = !next.pinPaper && liveIsNight ? worldThemeFromGlobal({}) : { paper, surface, accent, ink, inkMuted, line };
   return {
     ...base,
-    paper: hex(next.paper, base.paper),
-    accent: hex(next.accent, base.accent),
-    ink: hex(next.ink, base.ink),
-    surface: hex(next.surface, base.surface),
-    inkMuted: hex(next.inkMuted, base.inkMuted),
-    line: hex(next.line, base.line),
+    paper,
+    accent,
+    ink,
+    surface,
+    inkMuted,
+    line,
     radius: RADII.includes(next.radius as RadiusToken) ? (next.radius as RadiusToken) : base.radius,
     border: BORDERS.includes(next.border as BorderToken) ? (next.border as BorderToken) : base.border,
     texture: TEXTURES.includes(next.texture as TextureToken) ? (next.texture as TextureToken) : base.texture,
     font: FONTS.includes(next.font as FontToken) ? (next.font as FontToken) : base.font,
     wallpaper: WALLS.includes(next.wallpaper as WallpaperToken) ? (next.wallpaper as WallpaperToken) : base.wallpaper,
-    shell: SHELLS.includes(next.shell as DeskShellToken) ? (next.shell as DeskShellToken) : base.shell,
+    shell,
     fill: FILLS.includes(next.fill as DeskFillToken) ? (next.fill as DeskFillToken) : base.fill,
     starAccent: STAR_KEYS.includes(next.starAccent as StarAccentToken) ? (next.starAccent as StarAccentToken) : base.starAccent,
     starDensity: unit(next.starDensity, base.starDensity),
@@ -142,6 +168,24 @@ export function normalizeWorldTheme(value: Partial<WorldTheme> | Partial<AppThem
     starGrain: unit(next.starGrain, base.starGrain),
     starMeteor: next.starMeteor === undefined ? base.starMeteor : Boolean(next.starMeteor),
     voidGlyphs: glyphs(next.voidGlyphs, base.voidGlyphs),
+    pinPaper: hex(next.pinPaper, pinSource.paper),
+    pinSurface: hex(next.pinSurface, pinSource.surface),
+    pinAccent: hex(next.pinAccent, pinSource.accent),
+    pinInk: hex(next.pinInk, pinSource.ink),
+    pinInkMuted: hex(next.pinInkMuted, pinSource.inkMuted),
+    pinLine: hex(next.pinLine, pinSource.line),
+  };
+}
+
+export function snapshotPinPalette(theme: WorldTheme): WorldTheme {
+  return {
+    ...theme,
+    pinPaper: theme.paper,
+    pinSurface: theme.surface,
+    pinAccent: theme.accent,
+    pinInk: theme.ink,
+    pinInkMuted: theme.inkMuted,
+    pinLine: theme.line,
   };
 }
 
@@ -149,12 +193,24 @@ export function withStarfieldPaper(theme: WorldTheme): WorldTheme {
   const star = STAR_ACCENTS[theme.starAccent];
   return normalizeWorldTheme({
     ...theme,
-    paper: '#050509',
+    paper: STARFIELD_PAPER,
     ink: '#d8fbff',
     accent: star.c,
     surface: '#0a0a12',
     inkMuted: '#9aa8b0',
     line: '#3a4a55',
+  });
+}
+
+export function withPinPaper(theme: WorldTheme): WorldTheme {
+  return normalizeWorldTheme({
+    ...theme,
+    paper: theme.pinPaper,
+    surface: theme.pinSurface,
+    accent: theme.pinAccent,
+    ink: theme.pinInk,
+    inkMuted: theme.pinInkMuted,
+    line: theme.pinLine,
   });
 }
 
@@ -199,7 +255,7 @@ export function applyTheme(value: Partial<AppTheme>): AppTheme {
 export function invertWorldPolarity(theme: WorldTheme): WorldTheme {
   const paper = theme.ink;
   const ink = theme.paper;
-  return normalizeWorldTheme({
+  const next = normalizeWorldTheme({
     ...theme,
     paper,
     ink,
@@ -207,6 +263,7 @@ export function invertWorldPolarity(theme: WorldTheme): WorldTheme {
     inkMuted: mixHex(ink, paper, 48),
     line: mixHex(ink, paper, 18),
   });
+  return snapshotPinPalette(next);
 }
 
 export function applyWorldTheme(value: Partial<WorldTheme> | Partial<AppTheme> | undefined): WorldTheme {
