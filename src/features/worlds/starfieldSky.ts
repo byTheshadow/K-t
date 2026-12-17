@@ -70,10 +70,11 @@ export function mountStarfield(
   root: HTMLElement,
   options: { density: number; rgb: [number, number, number]; meteor: boolean; reduced: boolean },
 ): StarfieldHandle {
-  const cx = canvas.getContext('2d');
-  if (!cx) {
+  const raw = canvas.getContext('2d');
+  if (!raw) {
     return { destroy() {}, setAccent() {}, setDensity() {}, setMeteor() {} };
   }
+  const cx = raw;
   let W = 0;
   let H = 0;
   let dpr = 1;
