@@ -1,6 +1,7 @@
 import { db, type AppInstallRecord } from './db';
 import { deleteMessageMediaForWorld } from './dataMaintenance';
 import { clearCalendarForWorld } from './calendarRepository';
+import { clearLightconeForWorld } from './lightconeRepository';
 
 export const APP_CATEGORIES = {
   story: '故事',
@@ -62,7 +63,7 @@ export const BUILTIN_APPS = [
     icon: 'identity',
     note: '仅用户在本世界的自己。手写身份卡：墨块、描边、半调。',
     does: '查看并填写你在这个世界里的身份。',
-    changes: '入口先钉上；填写页仍跟创建时写下的身份。',
+    changes: '每个世界只有一个你。可以改称呼和人设，不能删，也不能卸装。',
   },
   {
     id: 'time',
@@ -84,11 +85,18 @@ export const BUILTIN_APPS = [
     icon: 'lightcone',
     note: '已发生、不可撤回的事。图钉为原点，点阵铺开成锥。',
     does: '列出过去光锥里已经落下的事件。',
-    changes: '日历管将发生；光锥管已发生。完整列表尚未接入。',
+    changes: '日历过线后落入光锥；只读；重复系列只记第一次。',
   },
 ] as const;
 
 export type BuiltinAppId = (typeof BUILTIN_APPS)[number]['id'];
+
+/** 身份是这个世界里的你，不能移出桌面，也不能清空卸装。 */
+export const LOCKED_APP_IDS = ['identity'] as const;
+
+export function isLockedApp(appId: string) {
+  return (LOCKED_APP_IDS as readonly string[]).includes(appId);
+}
 
 export function catalogEntry(appId: string) {
   return BUILTIN_APPS.find((item) => item.id === appId);
@@ -129,13 +137,16 @@ export async function installApp(worldId: string, appId: BuiltinAppId, displayNa
 }
 
 export async function hideApp(worldId: string, appId: string) {
+  if (isLockedApp(appId)) return;
   const existing = await db.appInstalls.where('[worldId+appId]').equals([worldId, appId]).first();
   if (!existing) return;
   await db.appInstalls.put({ ...existing, enabled: false, updatedAt: Date.now() });
 }
 
 export async function clearAppData(worldId: string, appId: string) {
+  if (isLockedApp(appId)) return;
   if (appId === 'calendar') await clearCalendarForWorld(worldId);
+  if (appId === 'lightcone') await clearLightconeForWorld(worldId);
   if (appId === 'message') {
     await deleteMessageMediaForWorld(worldId);
     await db.transaction('rw', db.sessions, db.messages, db.chatSettings, db.stickers, async () => {

@@ -4,6 +4,7 @@ import {
   APP_CATEGORIES,
   BUILTIN_APPS,
   catalogEntry,
+  isLockedApp,
   type BuiltinAppId,
 } from '../../data/appInstalls';
 import { SvgIcon } from '../../components/SvgIcon';
@@ -231,7 +232,9 @@ export function WorldStore({
                 <dd>{open.changes}</dd>
               </div>
             </dl>
-            {pinned.has(open.id) ? (
+            {isLockedApp(open.id) ? (
+              <p className="store-lock">常驻 · 不可卸装</p>
+            ) : pinned.has(open.id) ? (
               <button type="button" className="store-get is-on" onClick={() => onUnpin(open.id, open.name)}>
                 已钉入 · 卸装
               </button>

@@ -203,12 +203,18 @@ export async function purgeMediaIds(worldId: string | undefined, mediaIds: strin
   const unique = [...new Set(mediaIds.filter(Boolean))];
   if (!unique.length) return 0;
   revokeMediaObjectUrls(unique);
-  await db.transaction('rw', db.media, db.characters, db.messages, db.chatSettings, db.stickers, async () => {
+  await db.transaction('rw', [db.media, db.characters, db.identities, db.messages, db.chatSettings, db.stickers], async () => {
     const keep = new Set(unique);
     await db.characters.toCollection().modify((character) => {
       if (character.avatarMediaId && keep.has(character.avatarMediaId)) {
         if (worldId && character.worldId !== worldId) return;
         delete character.avatarMediaId;
+      }
+    });
+    await db.identities.toCollection().modify((identity) => {
+      if (identity.avatarMediaId && keep.has(identity.avatarMediaId)) {
+        if (worldId && identity.worldId !== worldId) return;
+        delete identity.avatarMediaId;
       }
     });
     await db.messages.toCollection().modify((message) => {

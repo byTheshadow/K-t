@@ -22,16 +22,15 @@ export async function persistCreatedWorld(draft: Draft): Promise<WorldRecord> {
       : draft.seeds.filter((item) => item.name.trim());
 
   const worldId = crypto.randomUUID();
-  const identity: WorldIdentity | undefined =
-    draft.identity.mode === 'later' && !draft.identity.name.trim()
-      ? undefined
-      : {
-          id: crypto.randomUUID(),
-          worldId,
-          name: draft.identity.name.trim() || (draft.identity.mode === 'later' ? '' : '你'),
-          profile: [draft.identity.mode, draft.identity.note.trim(), draft.identity.knows.join('、')].filter(Boolean).join('\n'),
-          updatedAt: now,
-        };
+  const identity: WorldIdentity = {
+    id: crypto.randomUUID(),
+    worldId,
+    name: draft.identity.name.trim() || (draft.identity.mode === 'later' ? '' : '你'),
+    profile: [draft.identity.mode === 'later' ? '' : draft.identity.mode, draft.identity.note.trim(), draft.identity.knows.join('、')]
+      .filter(Boolean)
+      .join('\n'),
+    updatedAt: now,
+  };
 
   const world: WorldRecord = {
     id: worldId,
@@ -51,7 +50,7 @@ export async function persistCreatedWorld(draft: Draft): Promise<WorldRecord> {
   try {
     await db.transaction('rw', db.worlds, db.identities, db.characters, db.media, async () => {
       await db.worlds.put(world);
-      if (identity) await db.identities.put(identity);
+      await db.identities.put(identity);
       const characters: CharacterRecord[] = [];
       for (const item of seeds) {
         let avatarMediaId: string | undefined;

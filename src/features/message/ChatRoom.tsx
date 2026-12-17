@@ -13,6 +13,7 @@ import {
 import { recentMessages, type ContextScope } from '../../data/scopedRepository';
 import { saveWorldImage } from '../../services/media/imageStorage';
 import { saveVoiceBlob } from '../../services/media/voiceStorage';
+import { applyReplyPrivate } from '../../data/memoryRepository';
 import { requestCharacterReply } from '../../services/ai/messageReply';
 import { useImageObjectUrl } from '../../services/media/useImageObjectUrl';
 import { Composer, type ComposeInput } from './Composer';
@@ -170,12 +171,14 @@ export function ChatRoom({
   identity,
   scope,
   settings,
+  onCharacter,
 }: {
   world: WorldRecord;
   character: CharacterRecord;
   identity?: WorldIdentity;
   scope: ContextScope;
   settings: ChatRoomSetting;
+  onCharacter?: (row: CharacterRecord) => void;
 }) {
   const [rows, setRows] = useState<MessageRecord[]>([]);
   const [draft, setDraft] = useState('');
@@ -245,7 +248,7 @@ export function ChatRoom({
     abortRef.current = controller;
     setTyping(true);
     try {
-      const reply = await requestCharacterReply({
+      const turn = await requestCharacterReply({
         scope,
         world,
         character,
@@ -255,9 +258,9 @@ export function ChatRoom({
       });
       const characterRow = await addMessage(scope, {
         sender: 'character',
-        kind: reply.kind,
-        text: reply.text,
-        payload: reply.payload,
+        kind: turn.reply.kind,
+        text: turn.reply.text,
+        payload: turn.reply.payload,
         status: 'sent',
         readState: 'read',
       });
@@ -266,6 +269,8 @@ export function ChatRoom({
           .map((row) => (row.sender === 'user' && row.status === 'sent' ? { ...row, readState: 'read' as const } : row))
           .concat(characterRow),
       );
+      const nextCharacter = await applyReplyPrivate(scope, turn.priv);
+      if (nextCharacter) onCharacter?.(nextCharacter);
     } catch (error) {
       if (controller.signal.aborted) return 'aborted';
       const reason = explainFailure(error);
@@ -433,7 +438,7 @@ export function ChatRoom({
                 {row.sender === 'character' ? (
                   <Face worldId={world.id} mediaId={character.avatarMediaId} label={character.name} onPoke={() => void poke()} />
                 ) : (
-                  <Face worldId={world.id} label={identity?.name || '我'} accent />
+                  <Face worldId={world.id} mediaId={identity?.avatarMediaId} label={identity?.name || '我'} accent />
                 )}
                 <small>
                   {row.status === 'pending' ? '定时' : clockOf(row.createdAt)}

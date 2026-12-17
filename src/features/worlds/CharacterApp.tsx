@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { CharacterKind, CharacterRecord, CharacterRelation, WorldRecord } from '../../data/db';
-import { deleteCharacter, putCharacter } from '../../data/characterRepository';
+import type { CharacterKind, CharacterRecord, CharacterRelation, PrivateEntry, WorldRecord } from '../../data/db';
+import { deleteCharacter, patchUserInsight, putCharacter } from '../../data/characterRepository';
+import { deleteMemory, listMemories, putMemory } from '../../data/memoryRepository';
 import { listWorldCharacters } from '../../data/worldRepository';
 import { prepareImage, savePreparedImage } from '../../services/media/imageStorage';
 import { useImageObjectUrl } from '../../services/media/useImageObjectUrl';
@@ -434,6 +435,9 @@ function Editor({
           </label>
           <textarea className="ta" id="fX" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
+        {existing ? (
+          <MemoryBlock worldId={worldId} characterId={existing.id} insight={existing.userInsight ?? ''} />
+        ) : null}
         <section className="f rel" aria-labelledby="relH">
           <div className="rel-h">
             <h2 className="h2" id="relH" style={{ fontSize: 18 }}>
@@ -530,5 +534,91 @@ function Editor({
         </div>
       ) : null}
     </form>
+  );
+}
+
+function MemoryBlock({
+  worldId,
+  characterId,
+  insight,
+}: {
+  worldId: string;
+  characterId: string;
+  insight: string;
+}) {
+  const [rows, setRows] = useState<PrivateEntry[]>([]);
+  const [draft, setDraft] = useState('');
+  const [view, setView] = useState(insight);
+
+  useEffect(() => {
+    setView(insight);
+  }, [insight]);
+
+  useEffect(() => {
+    void listMemories(worldId, characterId).then(setRows);
+  }, [worldId, characterId]);
+
+  async function add() {
+    const content = draft.trim();
+    if (!content) return;
+    await putMemory({ worldId, characterId, content });
+    setDraft('');
+    setRows(await listMemories(worldId, characterId));
+  }
+
+  async function save(row: PrivateEntry, content: string) {
+    await putMemory({ id: row.id, worldId, characterId, content, keywords: row.keywords });
+    setRows(await listMemories(worldId, characterId));
+  }
+
+  async function remove(id: string) {
+    await deleteMemory(worldId, characterId, id);
+    setRows(await listMemories(worldId, characterId));
+  }
+
+  return (
+    <section className="f extra" aria-labelledby="memH">
+      <div className="f-lb">
+        <span className="i">07</span>
+        <span id="memH">记忆</span>
+      </div>
+      <p className="cp-hint sm">对用户的理解会在聊天里自己改写。记忆和反思同一轮落下，不另打模型。</p>
+      <label className="f-lb" htmlFor="ins">
+        对用户的理解
+      </label>
+      <textarea
+        className="ta"
+        id="ins"
+        rows={4}
+        value={view}
+        onChange={(event) => setView(event.target.value)}
+        onBlur={() => {
+          if (view.trim() !== insight.trim()) void patchUserInsight(worldId, characterId, view);
+        }}
+      />
+      <p className="cp-hint sm">下面是落下的事实与反思，可改可删。</p>
+      <ul className="rls">
+        {rows.map((row) => (
+          <li className="rl" key={row.id}>
+            <textarea
+              className="ta"
+              rows={2}
+              defaultValue={row.content}
+              onBlur={(event) => {
+                const next = event.target.value.trim();
+                if (next && next !== row.content) void save(row, next);
+              }}
+            />
+            <button className="rl-d" type="button" onClick={() => void remove(row.id)}>
+              删
+            </button>
+          </li>
+        ))}
+      </ul>
+      <textarea className="ta" rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="手写一条记忆" />
+      <button className="btn line sm rl-add" type="button" onClick={() => void add()}>
+        加上这条
+      </button>
+    </section>
   );
 }

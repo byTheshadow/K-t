@@ -1,35 +1,207 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterRecord, WorldIdentity, WorldRecord } from '../../data/db';
 import { putWorld } from '../../data/worldRepository';
 import { engineSummary } from './timeEngine';
 import './world-info.css';
 
-const TABS = [
-  ['name', '名称', 'Name', '给世界一个名字。每个字会被拆成墨块、描边、点阵。'],
-  ['era', '纪年', 'Era', '时间引擎只在世界时钟里改。这里只看摘要。'],
-  ['rule', '规则', 'Rules', '这个世界怎么运转。不是历法，也不是海报推杆。'],
-  ['place', '地点', 'Places', '地点是点。写进来后会出现在构成海报上。'],
-  ['resident', '居民', 'Residents', '居民是方块。改人去角色 App。'],
-  ['clue', '线索', 'Clues', '线索是红星。关键词命中才会进对话。'],
-] as const;
+type SecKey = 'bg' | 'era' | 'mood' | 'place' | 'rules' | 'hooks';
+type Draft = Record<SecKey, string[]>;
 
-function newId() {
-  return crypto.randomUUID();
+const SECS: Array<{ k: SecKey; n: string; en: string; use: string; ph: string }> = [
+  { k: 'bg', n: '背景', en: 'Premise', use: '这个世界从哪里开始。决定地点、氛围，以及每个角色的出发点。', ph: '一个地方，加上一件和现实不一样的事。' },
+  { k: 'era', n: '时代', en: 'Era', use: '影响用词和器物。历法与流速只在世界时钟里改。', ph: '真实的年代、架空的年代，或者没有年代。' },
+  { k: 'mood', n: '氛围', en: 'Mood', use: '叙述的节奏、描写的密度和对白的温度。', ph: '天气、声音、节奏，写几个感官词也可以。' },
+  { k: 'place', n: '地点', en: 'Places', use: '故事发生的地方。每个地点写一两句就够。', ph: '写一个地点，说说它是什么样子。' },
+  { k: 'rules', n: '运行规则', en: 'Rules', use: '这里和现实有什么不一样。每条只写一件事。', ph: '写一条规则。' },
+  { k: 'hooks', n: '故事线索', en: 'Threads', use: '还没有解开的事。只写谜面，不写谜底，让角色自己去发现。', ph: '写一件没有解开的事。' },
+];
+
+function countChars(value: string) {
+  return value.replace(/\s/g, '').length;
 }
 
-function worldNo(name: string) {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 900;
-  return `No-${String((name ? h : 0) + 100).padStart(3, '0')}`;
+function splitText(value: string | undefined) {
+  return (value ?? '')
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function joinText(lines: string[]) {
+  return lines.map((line) => line.trim()).filter(Boolean).join('\n');
+}
+
+function fromWorld(world: WorldRecord): Draft {
+  return {
+    bg: splitText(world.description),
+    era: world.eraNotes?.length ? [...world.eraNotes] : [],
+    mood: world.mood?.length ? [...world.mood] : [],
+    place: world.places?.length ? [...world.places] : [],
+    rules: splitText(world.rules),
+    hooks: (world.loreEntries ?? []).map((entry) => entry.content).filter(Boolean),
+  };
+}
+
+function StarMark() {
+  return (
+    <svg className="mk" viewBox="0 0 100 100" aria-hidden="true">
+      <path d="M50 0C53 38 62 47 100 50 62 53 53 62 50 100 47 62 38 53 0 50 38 47 47 38 50 0Z" />
+    </svg>
+  );
+}
+
+function Crosshair({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="12" />
+      <path d="M0 20h40M20 0v40" />
+    </svg>
+  );
+}
+
+function Entry({
+  section,
+  index,
+  value,
+  onChange,
+  onCopy,
+  onDelete,
+}: {
+  section: (typeof SECS)[number];
+  index: number;
+  value: string;
+  onChange: (value: string) => void;
+  onCopy: () => void;
+  onDelete: () => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <article className="wi-en">
+      {section.k === 'rules' ? <StarMark /> : null}
+      <textarea
+        ref={ref}
+        rows={1}
+        aria-label={`${section.n} 第${index + 1}条`}
+        placeholder={section.ph}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <div className="wi-ea">
+        <span className="tools">
+          <button type="button" onClick={onCopy}>
+            复制
+          </button>
+          <button type="button" className="del" onClick={onDelete}>
+            删除
+          </button>
+        </span>
+        <span className="cnt">{countChars(value)} 字</span>
+      </div>
+    </article>
+  );
+}
+
+function SectionBody({
+  section,
+  lines,
+  eraLine,
+  photo,
+  onAdd,
+  onChange,
+  onCopy,
+  onDelete,
+  onSuggest,
+}: {
+  section: (typeof SECS)[number];
+  lines: string[];
+  eraLine?: string;
+  photo?: boolean;
+  onAdd: () => void;
+  onChange: (index: number, value: string) => void;
+  onCopy: (index: number) => void;
+  onDelete: (index: number) => void;
+  onSuggest: () => void;
+}) {
+  const head = (
+    <>
+      <div className="wi-sh">
+        <h2>{section.n}</h2>
+        <i>{section.en}</i>
+      </div>
+      <p className="wi-use">{section.use}</p>
+      {eraLine ? <p className="wi-clock">{eraLine}</p> : null}
+      <div className="wi-sact">
+        <button className="wi-lk" type="button" onClick={onAdd}>
+          添加一条
+        </button>
+        <button className="wi-lk ai" type="button" onClick={onSuggest}>
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <path d="M50 0C53 38 62 47 100 50 62 53 53 62 50 100 47 62 38 53 0 50 38 47 47 38 50 0Z" />
+          </svg>
+          让 AI 提议
+        </button>
+      </div>
+      {photo ? (
+        <div className="wi-ph" aria-hidden="true">
+          <Crosshair />
+        </div>
+      ) : null}
+    </>
+  );
+  const body = (
+    <div className="ens">
+      {lines.length ? (
+        lines.map((line, index) => (
+          <Entry
+            key={`${section.k}-${index}`}
+            section={section}
+            index={index}
+            value={line}
+            onChange={(value) => onChange(index, value)}
+            onCopy={() => onCopy(index)}
+            onDelete={() => onDelete(index)}
+          />
+        ))
+      ) : (
+        <p className="wi-empty">这里还空着。写一条，或者让 AI 先提议一个。</p>
+      )}
+    </div>
+  );
+  if (section.k === 'hooks') {
+    return (
+      <section className="wi-sec" id="s-hooks">
+        <div className="l">{head}</div>
+        <div className="l">{body}</div>
+      </section>
+    );
+  }
+  if (section.k === 'bg') {
+    return (
+      <section className="wi-sec wi-s-bg" id="s-bg">
+        <div>{head}</div>
+        <div>{body}</div>
+      </section>
+    );
+  }
+  return (
+    <section className={`wi-sec wi-s-${section.k}`} id={`s-${section.k}`}>
+      {head}
+      {body}
+    </section>
+  );
 }
 
 export function WorldInfoApp({
   world,
-  identity,
-  characters,
   onWorld,
   onClose,
-  onOpenRoster,
 }: {
   world: WorldRecord;
   identity?: WorldIdentity;
@@ -38,327 +210,237 @@ export function WorldInfoApp({
   onClose: () => void;
   onOpenRoster: (characterId?: string) => void;
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>('name');
   const [name, setName] = useState(world.name);
-  const [description, setDescription] = useState(world.description ?? '');
-  const [rules, setRules] = useState(world.rules ?? '');
-  const [places, setPlaces] = useState<string[]>(world.places?.length ? [...world.places] : []);
-  const [placeDraft, setPlaceDraft] = useState('');
-  const [lore, setLore] = useState((world.loreEntries ?? []).map((entry) => ({ ...entry, keys: [...entry.keys] })));
-  const [clueKey, setClueKey] = useState('');
-  const [clueBody, setClueBody] = useState('');
-  const [toast, setToast] = useState('');
+  const [draft, setDraft] = useState<Draft>(() => fromWorld(world));
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState('');
+  const [savedAt, setSavedAt] = useState('');
+  const [navOn, setNavOn] = useState<SecKey>('bg');
+  const toastTimer = useRef(0);
+  const nameRef = useRef<HTMLHeadingElement>(null);
 
-  const chars = [...(name.trim() || '虚无')].slice(0, 6);
-  const filled = [
-    Boolean(world.name.trim()),
-    Boolean(world.timeEngine),
-    Boolean(world.rules?.trim() || world.description?.trim()),
-    (world.places?.length ?? 0) > 0,
-    characters.length > 0,
-    (world.loreEntries?.length ?? 0) > 0,
-  ];
-  const filledCount = filled.filter(Boolean).length;
-  const current = TABS.find((item) => item[0] === tab) ?? TABS[0];
   const eraLine = engineSummary(world.timeEngine);
-  const no = worldNo(world.name);
+  const counts = useMemo(() => {
+    const map = {} as Record<SecKey, number>;
+    for (const sec of SECS) map[sec.k] = draft[sec.k].filter((line) => line.trim()).length;
+    return map;
+  }, [draft]);
+  const charTotal = useMemo(
+    () => SECS.reduce((sum, sec) => sum + draft[sec.k].reduce((n, line) => n + countChars(line), 0), 0),
+    [draft],
+  );
 
-  const marks = useMemo(() => {
-    const items: Array<{ k: 'place' | 'resident' | 'clue'; t: string }> = [
-      ...places.filter(Boolean).map((t) => ({ k: 'place' as const, t })),
-      ...characters.map((c) => ({ k: 'resident' as const, t: c.name })),
-      ...lore.filter((e) => e.content.trim()).map((e) => ({ k: 'clue' as const, t: e.keys[0] || e.content.slice(0, 6) })),
-    ];
-    return items.map((item, i) => ({
-      ...item,
-      x: 18 + ((i * 37) % 64),
-      y: 42 + ((i * 23) % 48),
-    }));
-  }, [places, characters, lore]);
+  useEffect(() => {
+    if (nameRef.current) nameRef.current.textContent = world.name;
+  }, [world.id]);
 
-  async function persist(patch: Partial<WorldRecord>, note = '已写入') {
+  useEffect(() => {
+    const nodes = SECS.map((sec) => document.getElementById(`s-${sec.k}`)).filter(Boolean) as HTMLElement[];
+    if (!nodes.length || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.find((entry) => entry.isIntersecting);
+        if (!hit) return;
+        const key = hit.target.id.replace('s-', '') as SecKey;
+        setNavOn(key);
+      },
+      { rootMargin: '-20% 0px -70% 0px' },
+    );
+    nodes.forEach((node) => io.observe(node));
+    return () => io.disconnect();
+  }, []);
+
+  function ping(text: string) {
+    setToast(text);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(''), 2200);
+  }
+
+  function mark() {
+    setDirty(true);
+  }
+
+  function setLines(key: SecKey, lines: string[]) {
+    setDraft((prev) => ({ ...prev, [key]: lines }));
+    mark();
+  }
+
+  async function save() {
     setBusy(true);
     try {
-      const next = { ...world, ...patch, updatedAt: Date.now() };
+      const bg = draft.bg.map((line) => line.trim()).filter(Boolean);
+      const era = draft.era.map((line) => line.trim()).filter(Boolean);
+      const mood = draft.mood.map((line) => line.trim()).filter(Boolean);
+      const place = draft.place.map((line) => line.trim()).filter(Boolean);
+      const rules = draft.rules.map((line) => line.trim()).filter(Boolean);
+      const hooks = draft.hooks.map((line) => line.trim()).filter(Boolean);
+      const old = world.loreEntries ?? [];
+      const loreEntries = hooks.map((content, index) => {
+        const prev = old[index];
+        return {
+          id: prev?.id ?? crypto.randomUUID(),
+          keys: prev?.keys?.length ? prev.keys : [content.slice(0, 8)],
+          content,
+          ai: prev?.ai,
+        };
+      });
+      const next: WorldRecord = {
+        ...world,
+        name: name.replace(/\n/g, '').trim() || '未名',
+        description: joinText(bg),
+        eraNotes: era,
+        mood,
+        places: place,
+        rules: joinText(rules),
+        loreEntries,
+        updatedAt: Date.now(),
+      };
       await putWorld(next);
       onWorld(next);
-      setToast(note);
-      window.setTimeout(() => setToast(''), 1800);
+      setDraft(fromWorld(next));
+      setName(next.name);
+      setDirty(false);
+      const now = new Date();
+      setSavedAt(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);
+      ping('已保存修改');
+      if (nameRef.current) nameRef.current.textContent = next.name;
     } finally {
       setBusy(false);
     }
   }
 
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void saveRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  async function copyLine(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      ping('已复制');
+    } catch {
+      ping('复制失败，请手动选中');
+    }
+  }
+
+  function sectionHandlers(key: SecKey) {
+    return {
+      onAdd: () => setLines(key, [...draft[key], '']),
+      onChange: (index: number, value: string) => {
+        const next = [...draft[key]];
+        next[index] = value;
+        setLines(key, next);
+      },
+      onCopy: (index: number) => void copyLine(draft[key][index] ?? ''),
+      onDelete: (index: number) => setLines(key, draft[key].filter((_, i) => i !== index)),
+      onSuggest: () => ping('生成还没接到这一页。先自己写一条。'),
+    };
+  }
+
   return (
-    <section className="wi" aria-label="世界">
-      <div className="wi-gh" aria-hidden="true">
-        {current[1][0]}
-      </div>
-      <button className="wi-x" type="button" onClick={onClose} aria-label="关闭" />
-      <div className="wi-app">
-        <header className="wi-top">
-          <div className="wi-brand">
-            <b>世界</b>
-            <i>world information</i>
-          </div>
-          <div className="wi-clk">
-            <b>
-              <i />
-              {world.name.trim() || '未名'}
-            </b>
-            <span>
-              成形 {filledCount} / 6
-            </span>
-          </div>
-        </header>
-        <div className="wi-pw">
-          <div className="wi-poster">
-            <div className="wi-bgd" aria-hidden="true">
-              <i className="wi-b1" />
-              <i className="wi-b2" />
-              <i className="wi-b4" />
-              <i className="wi-b3" />
-            </div>
-            <h1 className={`wi-ti${name.trim() ? '' : ' empty'}`} style={{ '--n': Math.max(chars.length, 2) } as CSSProperties}>
-              {chars.map((ch, i) => (
-                <span key={`${ch}${i}`} className={`wi-t${i % 3} n`}>
-                  {ch}
-                </span>
-              ))}
-            </h1>
-            <svg className="wi-marks" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              {marks.map((item) =>
-                item.k === 'place' ? (
-                  <g key={item.t + item.x} transform={`translate(${item.x} ${item.y})`}>
-                    <circle r="1.4" fill="currentColor" />
-                    <circle r="3" fill="none" stroke="currentColor" strokeDasharray="1.2 1.6" />
-                  </g>
-                ) : item.k === 'resident' ? (
-                  <g key={item.t + item.x} transform={`translate(${item.x} ${item.y})`}>
-                    <rect x="-2" y="-2" width="4" height="4" fill="var(--paper)" stroke="currentColor" />
-                  </g>
-                ) : (
-                  <g key={item.t + item.x} transform={`translate(${item.x} ${item.y}) rotate(45)`}>
-                    <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill="var(--red)" />
-                  </g>
-                ),
-              )}
-            </svg>
-            <p className="wi-meta">
-              {no} · {eraLine}
-              <br />
-              {description.trim() || '尚无一句话'}
-            </p>
-            <div className={`wi-stamp${filledCount === 6 ? ' on' : ''}`}>
-              世界成立
-              <small>{no}</small>
-            </div>
-          </div>
-        </div>
-        <nav className="wi-rail" role="tablist" aria-label="世界信息分类">
-          {TABS.map(([id, zh], i) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              className={filled[i] ? 'ok' : ''}
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-            >
-              <i className="wi-nd" />
-              <span>{zh}</span>
+    <section className="wi" aria-label="世界信息">
+      <header className="wi-hero">
+        <p className="wi-hm">
+          <span>意识之海</span>
+          <span>世界信息</span>
+          <span className={`rec${dirty ? ' d' : ''}`}>{dirty ? '未保存' : '已保存'}</span>
+          <span>
+            <button type="button" onClick={onClose}>
+              关闭
             </button>
-          ))}
-        </nav>
-        <main className="wi-panel">
-          <div className="wi-pn" key={tab}>
-            <header className="wi-ph">
-              <h2>{current[1]}</h2>
-              <i>{current[2]}</i>
-              <span>
-                {tab === 'place' ? `${places.filter(Boolean).length}` : tab === 'resident' ? `${characters.length}` : tab === 'clue' ? `${lore.length}` : ''}
-              </span>
-            </header>
-            <p className="wi-ds">{current[3]}</p>
-
-            {tab === 'name' ? (
-              <>
-                <label className="wi-lab" htmlFor="wi-nm">
-                  世界名
-                </label>
-                <input className="wi-fld" id="wi-nm" maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
-                <label className="wi-lab" htmlFor="wi-tg">
-                  一句话 / 背景
-                </label>
-                <input className="wi-fld sm" id="wi-tg" value={description} onChange={(e) => setDescription(e.target.value)} />
-                <div className="wi-row">
-                  <button
-                    className="wi-btn go"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void persist({ name: name.trim() || '未名', description: description.trim() })}
-                  >
-                    写入名称
-                  </button>
-                </div>
-              </>
-            ) : null}
-
-            {tab === 'era' ? (
-              <>
-                <p className="wi-era">{eraLine}</p>
-                <p className="wi-ds">时间只在世界时钟里改。这里不搬推杆。</p>
-              </>
-            ) : null}
-
-            {tab === 'rule' ? (
-              <>
-                <label className="wi-lab" htmlFor="wi-rule">
-                  规则
-                </label>
-                <textarea className="wi-ta" id="wi-rule" value={rules} onChange={(e) => setRules(e.target.value)} />
-                <div className="wi-row">
-                  <button className="wi-btn go" type="button" disabled={busy} onClick={() => void persist({ rules: rules.trim() })}>
-                    写入规则
-                  </button>
-                </div>
-              </>
-            ) : null}
-
-            {tab === 'place' ? (
-              <>
-                <div className="wi-add">
-                  <input
-                    className="wi-fld sm"
-                    value={placeDraft}
-                    placeholder="地点名"
-                    onChange={(e) => setPlaceDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        if (placeDraft.trim()) setPlaces([...places, placeDraft.trim()]);
-                        setPlaceDraft('');
-                      }
-                    }}
-                  />
-                  <button
-                    className="wi-btn go"
-                    type="button"
-                    onClick={() => {
-                      if (placeDraft.trim()) setPlaces([...places, placeDraft.trim()]);
-                      setPlaceDraft('');
-                    }}
-                  >
-                    放入
-                  </button>
-                </div>
-                <ul className="wi-ls">
-                  {places.map((place, index) => (
-                    <li key={`${place}-${index}`}>
-                      <span className="wi-ic place" />
-                      <b>{place}</b>
-                      <button className="wi-xbtn" type="button" aria-label={`移除 ${place}`} onClick={() => setPlaces(places.filter((_, i) => i !== index))}>
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                  {places.length === 0 ? <li className="em">还是空的。写一个再放入。</li> : null}
-                </ul>
-                <div className="wi-row">
-                  <button
-                    className="wi-btn go"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void persist({ places: places.map((item) => item.trim()).filter(Boolean) })}
-                  >
-                    保存地点
-                  </button>
-                </div>
-              </>
-            ) : null}
-
-            {tab === 'resident' ? (
-              <ul className="wi-ls">
-                <li>
-                  <span className="wi-ic resident" />
-                  <b>身份 · {identity?.name.trim() || '进入后再决定'}</b>
-                </li>
-                {characters.map((character) => (
-                  <li key={character.id}>
-                    <span className="wi-ic resident" />
-                    <button type="button" onClick={() => onOpenRoster(character.id)}>
-                      <b>{character.name}</b>
-                    </button>
-                    <span className="em">打开角色</span>
-                  </li>
-                ))}
-                {characters.length === 0 ? <li className="em">还没有写入角色。</li> : null}
-              </ul>
-            ) : null}
-
-            {tab === 'clue' ? (
-              <>
-                <label className="wi-lab">关键词</label>
-                <input className="wi-fld sm" value={clueKey} onChange={(e) => setClueKey(e.target.value)} placeholder="用顿号分开" />
-                <label className="wi-lab">内容</label>
-                <textarea className="wi-ta" value={clueBody} onChange={(e) => setClueBody(e.target.value)} />
-                <div className="wi-row">
-                  <button
-                    className="wi-btn go"
-                    type="button"
-                    onClick={() => {
-                      if (!clueBody.trim() && !clueKey.trim()) return;
-                      setLore([
-                        ...lore,
-                        {
-                          id: newId(),
-                          keys: clueKey.split(/[、,，]/).map((k) => k.trim()).filter(Boolean),
-                          content: clueBody.trim(),
-                          ai: false,
-                        },
-                      ]);
-                      setClueKey('');
-                      setClueBody('');
-                    }}
-                  >
-                    放入
-                  </button>
-                </div>
-                <ul className="wi-ls">
-                  {lore.map((entry) => (
-                    <li key={entry.id}>
-                      <span className="wi-ic clue" />
-                      <b>{entry.keys.join(' / ') || entry.content.slice(0, 12)}</b>
-                      <button className="wi-xbtn" type="button" onClick={() => setLore(lore.filter((item) => item.id !== entry.id))}>
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                  {lore.length === 0 ? <li className="em">还没有线索。</li> : null}
-                </ul>
-                <div className="wi-row">
-                  <button
-                    className="wi-btn go"
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void persist({
-                        loreEntries: lore
-                          .map((entry) => ({ ...entry, content: entry.content.trim(), keys: entry.keys.filter(Boolean) }))
-                          .filter((entry) => entry.content || entry.keys.length),
-                      })
-                    }
-                  >
-                    保存线索
-                  </button>
-                </div>
-              </>
-            ) : null}
+          </span>
+        </p>
+        <div className="wi-ttl">
+          <h1
+            ref={nameRef}
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck={false}
+            aria-label="世界名称，可直接修改"
+            onInput={(event) => {
+              setName(event.currentTarget.textContent?.replace(/\n/g, '') ?? '');
+              mark();
+            }}
+          />
+        </div>
+        <aside className="wi-vf" aria-label="世界概况">
+          <small>VIEW</small>
+          <div>
+            <b>{name.trim() || '未命名'}</b>
+            <br />
+            {counts.place} 个地点 · {counts.rules} 条规则
+            <br />
+            {counts.hooks} 条线索 · {charTotal} 字
           </div>
-        </main>
+        </aside>
+        <Crosshair className="wi-cx" />
+        <i className="wi-ring" aria-hidden="true" />
+        <span className="wi-vtxt" aria-hidden="true">
+          点击世界名可直接修改
+        </span>
+      </header>
+
+      <nav className="wi-nav" aria-label="世界信息目录">
+        {SECS.map((sec) => (
+          <a key={sec.k} href={`#s-${sec.k}`} className={navOn === sec.k ? 'on' : ''} data-k={sec.k}>
+            {sec.n}
+            <em>{counts[sec.k]}</em>
+          </a>
+        ))}
+        <span className="sv">{savedAt ? `上次保存 ${savedAt}` : ''}</span>
+      </nav>
+
+      <main className="wi-paper">
+        {SECS.filter((sec) => sec.k !== 'hooks').map((sec) => (
+          <SectionBody
+            key={sec.k}
+            section={sec}
+            lines={draft[sec.k]}
+            eraLine={sec.k === 'era' ? eraLine : undefined}
+            photo={sec.k === 'bg'}
+            {...sectionHandlers(sec.k)}
+          />
+        ))}
+      </main>
+
+      <section className="wi-night">
+        <div className="wi-grain" aria-hidden="true" />
+        <svg className="wi-thread" viewBox="0 0 420 210" aria-hidden="true">
+          <defs>
+            <filter id="wi-bl">
+              <feGaussianBlur stdDeviation="1.8" />
+            </filter>
+          </defs>
+          <path d="M410 22 C330 130 170 150 40 60" fill="none" stroke="#000" strokeOpacity=".7" strokeWidth="3" transform="translate(5 8)" filter="url(#wi-bl)" />
+          <path d="M410 22 C330 130 170 150 40 60" fill="none" stroke="#7d0f15" strokeWidth="2.8" />
+          <path d="M410 22 C330 130 170 150 40 60" fill="none" stroke="#ff6e64" strokeOpacity=".6" strokeWidth="2.8" strokeDasharray="1.3 3.4" />
+          <path d="M410 21 C330 129 170 149 40 59" fill="none" stroke="#ffcdc3" strokeOpacity=".5" strokeWidth=".8" />
+          <circle cx="410" cy="22" r="6" fill="#d8d7d2" />
+          <circle cx="40" cy="60" r="6" fill="#d8d7d2" />
+        </svg>
+        <div className="in">
+          <SectionBody section={SECS[5]} lines={draft.hooks} {...sectionHandlers('hooks')} />
+        </div>
+      </section>
+
+      <div className="wi-dock">
+        <span>{dirty ? '有未保存的修改' : `共 ${Object.values(counts).reduce((a, b) => a + b, 0)} 条，${charTotal} 字`}</span>
+        <button className="wi-btn" type="button" disabled={busy} onClick={() => void save()}>
+          保存修改
+        </button>
       </div>
-      <p className={`wi-toast${toast ? ' on' : ''}`}>{toast}</p>
+      <p className={`wi-toast${toast ? ' on' : ''}`} role="status">
+        {toast}
+      </p>
     </section>
   );
 }

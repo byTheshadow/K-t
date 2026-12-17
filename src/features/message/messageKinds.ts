@@ -49,6 +49,18 @@ export function registerMessageKind(handler: MessageKindHandler) {
   handlers[handler.id] = handler;
 }
 
+function cardContext(message: MessageRecord) {
+  const p = message.payload;
+  if (!p?.card) return messageKind(message.kind).summarize(message);
+  const bits = [cardLabel(message)];
+  if (p.note) bits.push(p.note);
+  if (p.status) bits.push(`状态 ${p.status}`);
+  if (p.merchant) bits.push(p.merchant);
+  if (p.eta) bits.push(p.eta);
+  if (p.description) bits.push(p.description);
+  return bits.filter(Boolean).join(' · ');
+}
+
 export function contextLine(message: MessageRecord) {
   if (message.kind === 'voice_text' || message.kind === 'voice') {
     const spoken = message.payload?.transcript?.trim() || message.text?.trim();
@@ -60,6 +72,10 @@ export function contextLine(message: MessageRecord) {
   }
   if (message.kind === 'sticker') {
     return `[表情包] ${message.payload?.title || message.payload?.stickerId || '一张贴纸'}`;
+  }
+  if (message.kind === 'card' || message.kind === 'system') {
+    const line = cardContext(message);
+    return line ? `[卡片] ${line}` : '';
   }
   if (message.kind === 'text' && message.text?.trim()) {
     return message.text.trim();

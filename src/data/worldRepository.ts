@@ -34,6 +34,51 @@ export async function getWorldIdentity(worldId: string) {
   return db.identities.where('worldId').equals(worldId).first();
 }
 
+/** 每个世界始终只有一个 user。没有则建空卡；多条则并成一条。 */
+export async function ensureWorldIdentity(worldId: string) {
+  const rows = await db.identities.where('worldId').equals(worldId).toArray();
+  if (rows.length === 1) return rows[0];
+  if (rows.length > 1) {
+    const keep = rows.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    await db.transaction('rw', db.identities, async () => {
+      for (const row of rows) {
+        if (row.id !== keep.id) await db.identities.delete(row.id);
+      }
+    });
+    return keep;
+  }
+  const next: WorldIdentity = {
+    id: crypto.randomUUID(),
+    worldId,
+    name: '',
+    profile: '',
+    notes: '',
+    updatedAt: Date.now(),
+  };
+  await db.identities.put(next);
+  return next;
+}
+
+export async function putWorldIdentity(input: {
+  worldId: string;
+  name: string;
+  profile: string;
+  notes?: string;
+  avatarMediaId?: string | null;
+}) {
+  const current = await ensureWorldIdentity(input.worldId);
+  const next: WorldIdentity = {
+    ...current,
+    name: input.name.trim(),
+    profile: input.profile.trim(),
+    notes: (input.notes ?? current.notes ?? '').trim(),
+    avatarMediaId: input.avatarMediaId === null ? undefined : input.avatarMediaId ?? current.avatarMediaId,
+    updatedAt: Date.now(),
+  };
+  await db.identities.put(next);
+  return next;
+}
+
 export async function commitWorldBundle(input: {
   world: WorldRecord;
   identity?: WorldIdentity;

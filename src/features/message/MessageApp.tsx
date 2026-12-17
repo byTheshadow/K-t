@@ -58,11 +58,13 @@ export function MessageApp({
   identity,
   characters,
   onClose,
+  onCharacters,
 }: {
   world: WorldRecord;
   identity?: WorldIdentity;
   characters: CharacterRecord[];
   onClose: () => void;
+  onCharacters?: (rows: CharacterRecord[]) => void;
 }) {
   const title = glyphs(world.name);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
@@ -216,7 +218,16 @@ export function MessageApp({
           }}
         />
       ) : active && scope && settings && activeCharacter ? (
-        <ChatRoom world={world} character={activeCharacter} identity={identity} scope={scope} settings={settings} />
+        <ChatRoom
+          world={world}
+          character={activeCharacter}
+          identity={identity}
+          scope={scope}
+          settings={settings}
+          onCharacter={(row) => {
+            onCharacters?.(characters.map((item) => (item.id === row.id ? row : item)));
+          }}
+        />
       ) : active ? (
         <p className="msg-empty">正在打开这一扇窗…</p>
       ) : (

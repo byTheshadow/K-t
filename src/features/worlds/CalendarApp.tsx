@@ -9,6 +9,7 @@ import {
   type CalendarOccurrence,
   type CalendarScope,
 } from '../../data/calendarRepository';
+import { harvestLightcone } from '../../data/lightconeRepository';
 import { SvgIcon } from '../../components/SvgIcon';
 import {
   clockFromTick,
@@ -98,8 +99,8 @@ export function CalendarApp({
   }, []);
 
   useEffect(() => {
-    void listCalendarEvents(world.id).then(setRows);
-  }, [world.id]);
+    void harvestLightcone(world.id, engine).then(() => listCalendarEvents(world.id)).then(setRows);
+  }, [world.id, engine]);
 
   const nowClock = engineClock(engine, nowMs);
   const nowTick = engine.mode === 'sync' ? tickFromParts(engine, hours, nowClock.year, nowClock.month, nowClock.day, nowClock.hour, nowClock.minute, nowClock.second) : currentWorldTick(engine, nowMs);
@@ -220,6 +221,7 @@ export function CalendarApp({
   async function save(draft: Draft, occ: CalendarOccurrence | null, scope: CalendarScope = 'this') {
     if (occ) await applyEventEdit(engine, occ, payload(draft), scope);
     else await putCalendarEvent(payload(draft));
+    await harvestLightcone(world.id, engine);
     setRows(await listCalendarEvents(world.id));
     setForm(null);
     setEditing(null);

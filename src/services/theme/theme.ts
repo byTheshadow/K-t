@@ -11,6 +11,13 @@ export type FontToken = 'product' | 'serif' | 'mono';
 export type WallpaperToken = 'void' | 'lattice' | 'tide' | 'constellation';
 export type DeskShellToken = 'pin' | 'starfield';
 export type DeskFillToken = 'empty' | 'furnished';
+export type StarAccentToken = 'blue' | 'violet' | 'ice';
+
+export const STAR_ACCENTS: Record<StarAccentToken, { c: string; ink: string; k: number; rgb: [number, number, number] }> = {
+  blue: { c: '#3b5bff', ink: '#f4f7ff', k: 1, rgb: [132, 158, 255] },
+  violet: { c: '#b7a4ff', ink: '#0a0720', k: 0.85, rgb: [205, 190, 255] },
+  ice: { c: '#d8fbff', ink: '#050509', k: 0.5, rgb: [216, 251, 255] },
+};
 
 export type WorldTheme = {
   paper: string;
@@ -26,6 +33,12 @@ export type WorldTheme = {
   wallpaper: WallpaperToken;
   shell: DeskShellToken;
   fill: DeskFillToken;
+  starAccent: StarAccentToken;
+  starDensity: number;
+  starFog: number;
+  starGrain: number;
+  starMeteor: boolean;
+  voidGlyphs: string;
 };
 
 export const defaultTheme: AppTheme = {
@@ -42,6 +55,18 @@ const FONTS: FontToken[] = ['product', 'serif', 'mono'];
 const WALLS: WallpaperToken[] = ['void', 'lattice', 'tide', 'constellation'];
 const SHELLS: DeskShellToken[] = ['pin', 'starfield'];
 const FILLS: DeskFillToken[] = ['empty', 'furnished'];
+const STAR_KEYS: StarAccentToken[] = ['blue', 'violet', 'ice'];
+
+function unit(value: unknown, fallback: number) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function glyphs(value: unknown, fallback: string) {
+  const text = String(value ?? '').replace(/\s/g, '');
+  return text ? [...text].slice(0, 2).join('') : fallback;
+}
 
 function hex(value: string | undefined, fallback: string) {
   return COLOR_PATTERN.test(value ?? '') ? value! : fallback;
@@ -84,6 +109,12 @@ export function worldThemeFromGlobal(value: Partial<AppTheme>): WorldTheme {
     wallpaper: 'void',
     shell: 'pin',
     fill: 'empty',
+    starAccent: 'blue',
+    starDensity: 60,
+    starFog: 55,
+    starGrain: 50,
+    starMeteor: true,
+    voidGlyphs: '虚空',
   };
 }
 
@@ -105,7 +136,26 @@ export function normalizeWorldTheme(value: Partial<WorldTheme> | Partial<AppThem
     wallpaper: WALLS.includes(next.wallpaper as WallpaperToken) ? (next.wallpaper as WallpaperToken) : base.wallpaper,
     shell: SHELLS.includes(next.shell as DeskShellToken) ? (next.shell as DeskShellToken) : base.shell,
     fill: FILLS.includes(next.fill as DeskFillToken) ? (next.fill as DeskFillToken) : base.fill,
+    starAccent: STAR_KEYS.includes(next.starAccent as StarAccentToken) ? (next.starAccent as StarAccentToken) : base.starAccent,
+    starDensity: unit(next.starDensity, base.starDensity),
+    starFog: unit(next.starFog, base.starFog),
+    starGrain: unit(next.starGrain, base.starGrain),
+    starMeteor: next.starMeteor === undefined ? base.starMeteor : Boolean(next.starMeteor),
+    voidGlyphs: glyphs(next.voidGlyphs, base.voidGlyphs),
   };
+}
+
+export function withStarfieldPaper(theme: WorldTheme): WorldTheme {
+  const star = STAR_ACCENTS[theme.starAccent];
+  return normalizeWorldTheme({
+    ...theme,
+    paper: '#050509',
+    ink: '#d8fbff',
+    accent: star.c,
+    surface: '#0a0a12',
+    inkMuted: '#9aa8b0',
+    line: '#3a4a55',
+  });
 }
 
 function fontStack(token: FontToken) {
@@ -170,11 +220,17 @@ export function applyWorldTheme(value: Partial<WorldTheme> | Partial<AppTheme> |
   root.style.setProperty('--surface', theme.surface);
   root.style.setProperty('--edge-shape', radiusValue(theme.radius));
   root.style.setProperty('--border-width', borderValue(theme.border));
-  root.style.setProperty('--font-body', fontStack(theme.font));
   root.style.setProperty('--font-display', theme.font === 'mono' ? fontStack('mono') : '"Noto Serif SC","Songti SC",serif');
+  root.style.setProperty('--font-body', fontStack(theme.font));
   root.setAttribute('data-world-texture', theme.texture);
   root.setAttribute('data-world-wallpaper', theme.wallpaper);
   root.setAttribute('data-world-shell', theme.shell);
   root.setAttribute('data-world-fill', theme.fill);
+  const star = STAR_ACCENTS[theme.starAccent];
+  root.style.setProperty('--star-acc', star.c);
+  root.style.setProperty('--star-acc-ink', star.ink);
+  root.style.setProperty('--star-fogk', String(star.k));
+  root.style.setProperty('--star-fog', (theme.starFog / 100).toFixed(3));
+  root.style.setProperty('--star-grain', ((theme.starGrain / 100) * 0.6).toFixed(3));
   return theme;
 }

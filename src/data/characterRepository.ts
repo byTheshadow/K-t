@@ -34,6 +34,7 @@ export async function putCharacter(input: {
     relations: (input.relations ?? existing?.relations ?? []).map((row) => ({ to: row.to.trim(), label: row.label.trim() })).filter((row) => row.to || row.label),
     profile: joinProfile({ appearance, background, notes }) || existing?.profile || '',
     avatarMediaId: input.avatarMediaId === null ? undefined : input.avatarMediaId ?? existing?.avatarMediaId,
+    userInsight: existing?.userInsight,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -42,6 +43,14 @@ export async function putCharacter(input: {
   } catch (error) {
     throw storageError(error);
   }
+  return next;
+}
+
+export async function patchUserInsight(worldId: string, characterId: string, userInsight: string) {
+  const row = await db.characters.get(characterId);
+  if (!row || row.worldId !== worldId) throw new Error('角色不属于这个世界。');
+  const next = { ...row, userInsight: userInsight.trim(), updatedAt: Date.now() };
+  await db.characters.put(next);
   return next;
 }
 

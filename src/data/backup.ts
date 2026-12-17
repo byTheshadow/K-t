@@ -4,7 +4,7 @@ import { prepareImage, revokeMediaObjectUrls } from '../services/media/imageStor
 import type { Table } from 'dexie';
 
 const TABLES = ['worlds', 'identities', 'characters', 'sessions', 'messages', 'memories', 'worldBook', 'knowledge', 'settings'] as const;
-const EXTRA_TABLES = ['appInstalls', 'chatSettings', 'stickers', 'calendarEvents'] as const;
+const EXTRA_TABLES = ['appInstalls', 'chatSettings', 'stickers', 'calendarEvents', 'lightconeEvents'] as const;
 const MAX_BACKUP_BYTES = 100 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 type EncodedMedia = Omit<MediaRecord, 'blob' | 'thumbnailBlob'> & { blob: string; thumbnailBlob?: string };
@@ -68,7 +68,13 @@ function validBackup(backup: Backup): boolean {
   for (const name of ['memories', 'worldBook', 'knowledge'] as const) {
     if (records<{ worldId: string; characterId: string }>(backup, name).some((x) => characters.get(x.characterId) !== x.worldId)) return false;
   }
-  if (!records<{ worldId: string }>(backup, 'identities').every((x) => worlds.has(x.worldId))) return false;
+  if (
+    records<{ worldId: string; avatarMediaId?: string }>(backup, 'identities').some(
+      (x) => !worlds.has(x.worldId) || (x.avatarMediaId && mediaWorld.get(x.avatarMediaId) !== x.worldId),
+    )
+  ) {
+    return false;
+  }
   const installs = backup.tables.appInstalls;
   if (Array.isArray(installs) && installs.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
     return false;
@@ -83,6 +89,10 @@ function validBackup(backup: Backup): boolean {
   }
   const calendarEvents = backup.tables.calendarEvents;
   if (Array.isArray(calendarEvents) && calendarEvents.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
+    return false;
+  }
+  const lightconeEvents = backup.tables.lightconeEvents;
+  if (Array.isArray(lightconeEvents) && lightconeEvents.some((row) => typeof row !== 'object' || !row || !worlds.has((row as { worldId: string }).worldId))) {
     return false;
   }
   return true;
@@ -133,7 +143,7 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
     }));
   } catch { throw new Error('备份中的图片数据损坏。'); }
 
-  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.stickers as Table<unknown, string>, db.calendarEvents as Table<unknown, string>, db.media as Table<unknown, string>];
+  const tables = [...TABLES.map((name) => db[name] as Table<unknown, string>), db.appInstalls as Table<unknown, string>, db.chatSettings as Table<unknown, string>, db.stickers as Table<unknown, string>, db.calendarEvents as Table<unknown, string>, db.lightconeEvents as Table<unknown, string>, db.media as Table<unknown, string>];
   try {
     revokeMediaObjectUrls((await db.media.toCollection().primaryKeys()).map(String));
     await db.transaction('rw', tables, async () => {
@@ -147,6 +157,8 @@ export async function importBackup(file: File, options?: { replaceExisting?: boo
       if (Array.isArray(stickers) && stickers.length) await db.stickers.bulkAdd(stickers as never[]);
       const calendarEvents = parsed.tables.calendarEvents;
       if (Array.isArray(calendarEvents) && calendarEvents.length) await db.calendarEvents.bulkAdd(calendarEvents as never[]);
+      const lightconeEvents = parsed.tables.lightconeEvents;
+      if (Array.isArray(lightconeEvents) && lightconeEvents.length) await db.lightconeEvents.bulkAdd(lightconeEvents as never[]);
       await db.media.bulkAdd(media);
     });
   } catch (error) { throw storageError(error); }

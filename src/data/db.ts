@@ -24,6 +24,12 @@ export type WorldThemeTokens = {
   wallpaper?: 'void' | 'lattice' | 'tide' | 'constellation';
   shell?: 'pin' | 'starfield';
   fill?: 'empty' | 'furnished';
+  starAccent?: 'blue' | 'violet' | 'ice';
+  starDensity?: number;
+  starFog?: number;
+  starGrain?: number;
+  starMeteor?: boolean;
+  voidGlyphs?: string;
 };
 
 export type WorldRecord = {
@@ -39,6 +45,8 @@ export type WorldRecord = {
   loreEntries?: Array<{ id: string; keys: string[]; content: string; ai?: boolean }>;
   places?: string[];
   rules?: string;
+  eraNotes?: string[];
+  mood?: string[];
 };
 
 export type CalendarAuthorKind = 'user' | 'character';
@@ -63,6 +71,24 @@ export type CalendarEventRecord = {
   updatedAt: number;
 };
 
+/** 已发生事件存档。只读；重复系列只落一条；角色不能写入。 */
+export type LightconeRecord = {
+  id: string;
+  worldId: string;
+  seriesId: string;
+  sourceEventId: string;
+  title: string;
+  notes: string;
+  allDay: boolean;
+  startTick: number;
+  endTick: number;
+  authorKind: CalendarAuthorKind;
+  characterId?: string;
+  relatedCharacterIds: string[];
+  fallenAtTick: number;
+  createdAt: number;
+};
+
 export type AppInstallRecord = {
   id: string;
   worldId: string;
@@ -74,7 +100,15 @@ export type AppInstallRecord = {
   createdAt: number;
   updatedAt: number;
 };
-export type WorldIdentity = { id: string; worldId: string; name: string; profile: string; updatedAt: number };
+export type WorldIdentity = {
+  id: string;
+  worldId: string;
+  name: string;
+  profile: string;
+  notes?: string;
+  avatarMediaId?: string;
+  updatedAt: number;
+};
 export type CharacterKind = 'character' | 'npc';
 export type CharacterRelation = { to: string; label: string };
 export type CharacterRecord = {
@@ -88,6 +122,8 @@ export type CharacterRecord = {
   notes?: string;
   relations?: CharacterRelation[];
   avatarMediaId?: string;
+  /** 角色对这个世界里的用户的活理解，自己会改。 */
+  userInsight?: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -180,6 +216,7 @@ class KtDatabase extends Dexie {
   chatSettings!: EntityTable<ChatRoomSetting, 'id'>;
   stickers!: EntityTable<StickerRecord, 'id'>;
   calendarEvents!: EntityTable<CalendarEventRecord, 'id'>;
+  lightconeEvents!: EntityTable<LightconeRecord, 'id'>;
 
   constructor() {
     super('kt-worlds');
@@ -253,6 +290,23 @@ class KtDatabase extends Dexie {
       chatSettings: 'id, worldId, sessionId, characterId, [worldId+sessionId], updatedAt',
       stickers: 'id, worldId, createdAt',
       calendarEvents: 'id, worldId, startTick, seriesId, [worldId+startTick]',
+    });
+    this.version(7).stores({
+      worlds: 'id, name, createdAt, updatedAt',
+      identities: 'id, worldId',
+      characters: 'id, worldId, updatedAt',
+      sessions: 'id, worldId, characterId, [worldId+characterId+conversationType], updatedAt',
+      messages: 'id, worldId, characterId, sessionId, [worldId+characterId+conversationType+sessionId+createdAt], createdAt',
+      memories: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      worldBook: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      knowledge: 'id, worldId, characterId, [worldId+characterId], updatedAt',
+      media: 'id, worldId, createdAt',
+      settings: 'key, updatedAt',
+      appInstalls: 'id, worldId, appId, [worldId+appId], updatedAt',
+      chatSettings: 'id, worldId, sessionId, characterId, [worldId+sessionId], updatedAt',
+      stickers: 'id, worldId, createdAt',
+      calendarEvents: 'id, worldId, startTick, seriesId, [worldId+startTick]',
+      lightconeEvents: 'id, worldId, seriesId, startTick, [worldId+seriesId]',
     });
   }
 }

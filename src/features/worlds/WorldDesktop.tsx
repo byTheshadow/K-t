@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { AppInstallRecord, CharacterRecord, WorldIdentity, WorldRecord } from '../../data/db';
-import { getWorld, getWorldIdentity, listWorldCharacters, putWorld } from '../../data/worldRepository';
+import { ensureWorldIdentity, getWorld, listWorldCharacters, putWorld } from '../../data/worldRepository';
 import {
   BUILTIN_APPS,
   catalogEntry,
   clearAppData,
   hideApp,
   installApp,
+  isLockedApp,
   listInstalls,
   type BuiltinAppId,
 } from '../../data/appInstalls';
@@ -18,16 +19,22 @@ import {
   defaultTheme,
   invertWorldPolarity,
   normalizeWorldTheme,
+  withStarfieldPaper,
+  type StarAccentToken,
   type WorldTheme,
 } from '../../services/theme/theme';
 import { SvgIcon } from '../../components/SvgIcon';
 import { VoidDeskCanvas } from './VoidDeskCanvas';
+import { StarfieldDesk } from './StarfieldDesk';
 import { WorldStore } from './WorldStore';
 import { WorldInfoApp } from './WorldInfoApp';
 import { WorldClockApp } from './WorldClockApp';
 import { CalendarApp } from './CalendarApp';
 import { CharacterApp } from './CharacterApp';
+import { IdentityApp } from './IdentityApp';
+import { LightconeApp } from './LightconeApp';
 import { MessageApp } from '../message/MessageApp';
+import { harvestLightcone } from '../../data/lightconeRepository';
 import { engineClock, engineSummary, enterWorld, formatEngine, sealTimeEngine } from './timeEngine';
 import '../../styles/world-desktop.css';
 
@@ -131,7 +138,7 @@ export function WorldDesktop() {
       const entered = { ...next, timeEngine: enterWorld(next.timeEngine) };
       await putWorld(entered);
       const [nextIdentity, nextCharacters, nextInstalls] = await Promise.all([
-        getWorldIdentity(worldId),
+        ensureWorldIdentity(worldId),
         listWorldCharacters(worldId),
         listInstalls(worldId),
       ]);
@@ -142,6 +149,9 @@ export function WorldDesktop() {
       setCharacters(nextCharacters);
       setInstalls(nextInstalls);
       applyWorldTheme(entered.theme);
+      await installApp(entered.id, 'identity');
+      setInstalls(await listInstalls(entered.id));
+      void harvestLightcone(entered.id, sealTimeEngine(entered.timeEngine));
     })();
     return () => {
       alive = false;
@@ -220,7 +230,7 @@ export function WorldDesktop() {
   }
 
   async function onHide(appId: string) {
-    if (!world) return;
+    if (!world || isLockedApp(appId)) return;
     await hideApp(world.id, appId);
     setInstalls(await listInstalls(world.id));
     setUninstall(null);
@@ -228,7 +238,7 @@ export function WorldDesktop() {
   }
 
   async function onClear(appId: string) {
-    if (!world) return;
+    if (!world || isLockedApp(appId)) return;
     await clearAppData(world.id, appId);
     setInstalls(await listInstalls(world.id));
     setUninstall(null);
@@ -242,6 +252,12 @@ export function WorldDesktop() {
     setWorld(next);
     applyWorldTheme(theme);
     say('> 世界主题已写入 · 回大厅会恢复全局主题', true);
+  }
+
+  function patchTheme(partial: Partial<WorldTheme>) {
+    let next = normalizeWorldTheme({ ...theme, ...partial });
+    if (next.shell === 'starfield') next = withStarfieldPaper(next);
+    void saveTheme(next);
   }
 
   const theme = normalizeWorldTheme(world?.theme ?? defaultTheme);
@@ -329,9 +345,13 @@ export function WorldDesktop() {
   }
 
   return (
-    <main ref={stageRef} className={`world-desk stage${night ? '' : ' is-paper'}`} aria-label={`${world.name} · 空世界`}>
+    <main
+      ref={stageRef}
+      className={`world-desk stage${night ? '' : ' is-paper'}${theme.shell === 'starfield' ? ' is-starfield' : ''}`}
+      aria-label={`${world.name} · 空世界`}
+    >
       <h1 className="vh">虚无</h1>
-      <VoidDeskCanvas onLog={say} />
+      {theme.shell === 'starfield' ? <StarfieldDesk theme={theme} /> : <VoidDeskCanvas onLog={say} />}
       <i className="cm a" />
       <i className="cm b" />
       <i className="cm c" />
@@ -391,7 +411,10 @@ export function WorldDesktop() {
           installs={installs}
           onClose={() => setPanel('none')}
           onPin={(id) => void onInstall(id)}
-          onUnpin={(appId, name) => setUninstall({ appId, name })}
+          onUnpin={(appId, name) => {
+            if (isLockedApp(appId)) return;
+            setUninstall({ appId, name });
+          }}
         />
       ) : null}
 
@@ -400,6 +423,7 @@ export function WorldDesktop() {
           world={world}
           identity={identity}
           characters={characters}
+          onCharacters={setCharacters}
           onClose={() => {
             setPanel('none');
             setOpenApp('');
@@ -420,6 +444,29 @@ export function WorldDesktop() {
 
       {panel === 'app' && openApp === 'calendar' ? (
         <CalendarApp
+          world={world}
+          characters={characters}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+          }}
+        />
+      ) : null}
+
+      {panel === 'app' && openApp === 'identity' ? (
+        <IdentityApp
+          world={world}
+          identity={identity}
+          onIdentity={setIdentity}
+          onClose={() => {
+            setPanel('none');
+            setOpenApp('');
+          }}
+        />
+      ) : null}
+
+      {panel === 'app' && openApp === 'lightcone' ? (
+        <LightconeApp
           world={world}
           characters={characters}
           onClose={() => {
@@ -459,7 +506,7 @@ export function WorldDesktop() {
         />
       ) : null}
 
-      {panel === 'beautify' || (panel === 'app' && openApp !== 'message' && openApp !== 'time' && openApp !== 'calendar' && openApp !== 'roster') ? (
+      {panel === 'beautify' || (panel === 'app' && !['message', 'time', 'calendar', 'roster', 'identity', 'lightcone'].includes(openApp)) ? (
         <div className={`desk-sheet${panel === 'beautify' ? ' is-ink' : ''}`} role="dialog" aria-modal="true">
           <header>
             <b>
@@ -476,27 +523,25 @@ export function WorldDesktop() {
               onSubmit={(event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);
-                void saveTheme(
-                  normalizeWorldTheme({
-                    paper: String(data.get('paper') || theme.paper),
-                    accent: String(data.get('accent') || theme.accent),
-                    ink: String(data.get('ink') || theme.ink),
-                    surface: String(data.get('surface') || theme.surface),
-                    inkMuted: String(data.get('inkMuted') || theme.inkMuted),
-                    line: String(data.get('line') || theme.line),
-                    radius: String(data.get('radius') || theme.radius) as WorldTheme['radius'],
-                    border: String(data.get('border') || theme.border) as WorldTheme['border'],
-                    texture: String(data.get('texture') || theme.texture) as WorldTheme['texture'],
-                    font: String(data.get('font') || theme.font) as WorldTheme['font'],
-                    wallpaper: String(data.get('wallpaper') || theme.wallpaper) as WorldTheme['wallpaper'],
-                    shell: String(data.get('shell') || theme.shell) as WorldTheme['shell'],
-                    fill: String(data.get('fill') || theme.fill) as WorldTheme['fill'],
-                  }),
-                );
+                patchTheme({
+                  paper: String(data.get('paper') || theme.paper),
+                  accent: String(data.get('accent') || theme.accent),
+                  ink: String(data.get('ink') || theme.ink),
+                  surface: String(data.get('surface') || theme.surface),
+                  inkMuted: String(data.get('inkMuted') || theme.inkMuted),
+                  line: String(data.get('line') || theme.line),
+                  radius: String(data.get('radius') || theme.radius) as WorldTheme['radius'],
+                  border: String(data.get('border') || theme.border) as WorldTheme['border'],
+                  texture: String(data.get('texture') || theme.texture) as WorldTheme['texture'],
+                  font: String(data.get('font') || theme.font) as WorldTheme['font'],
+                  wallpaper: String(data.get('wallpaper') || theme.wallpaper) as WorldTheme['wallpaper'],
+                  shell: String(data.get('shell') || theme.shell) as WorldTheme['shell'],
+                  fill: String(data.get('fill') || theme.fill) as WorldTheme['fill'],
+                });
               }}
             >
               <p className="desk-ink-lede">
-                只改这个世界。壳是底，颜色与底纹叠在底上面。星空壳和「有东西」等参考图后再开。
+                只改这个世界。壳是底。星空按参考稿：一种点缀色、星、雾、颗粒。有东西的世界仍等参考。
               </p>
               <b className="desk-ink-mark" aria-hidden="true">
                 美
@@ -504,12 +549,24 @@ export function WorldDesktop() {
               <fieldset className="desk-choice">
                 <legend>世界的壳</legend>
                 <label>
-                  <input type="radio" name="shell" value="pin" defaultChecked={theme.shell !== 'starfield'} />
+                  <input
+                    type="radio"
+                    name="shell"
+                    value="pin"
+                    checked={theme.shell !== 'starfield'}
+                    onChange={() => patchTheme({ shell: 'pin' })}
+                  />
                   图钉 · 当前默认
                 </label>
-                <label className="is-wait">
-                  <input type="radio" name="shell" value="starfield" disabled />
-                  星空 · 待参考图
+                <label>
+                  <input
+                    type="radio"
+                    name="shell"
+                    value="starfield"
+                    checked={theme.shell === 'starfield'}
+                    onChange={() => patchTheme({ shell: 'starfield' })}
+                  />
+                  星空 · 空世界
                 </label>
               </fieldset>
               <fieldset className="desk-choice">
@@ -523,6 +580,93 @@ export function WorldDesktop() {
                   有东西的世界 · 待参考图
                 </label>
               </fieldset>
+              {theme.shell === 'starfield' ? (
+                <>
+                  <fieldset className="desk-choice">
+                    <legend>点缀色 · 只留一种</legend>
+                    <div className="desk-seg" role="radiogroup">
+                      {(['blue', 'violet', 'ice'] as StarAccentToken[]).map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          role="radio"
+                          aria-checked={theme.starAccent === key}
+                          onClick={() => patchTheme({ starAccent: key })}
+                        >
+                          {key === 'blue' ? '电光蓝' : key === 'violet' ? '薰衣紫' : '冰白'}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label>
+                    星辰密度
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={theme.starDensity}
+                      onChange={(event) => patchTheme({ starDensity: Number(event.target.value) })}
+                    />
+                    <span>{theme.starDensity}</span>
+                  </label>
+                  <label>
+                    弥散雾
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={theme.starFog}
+                      onChange={(event) => patchTheme({ starFog: Number(event.target.value) })}
+                    />
+                    <span>{theme.starFog}</span>
+                  </label>
+                  <label>
+                    颗粒
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={theme.starGrain}
+                      onChange={(event) => patchTheme({ starGrain: Number(event.target.value) })}
+                    />
+                    <span>{theme.starGrain}</span>
+                  </label>
+                  <label>
+                    流星
+                    <input
+                      type="checkbox"
+                      checked={theme.starMeteor}
+                      onChange={(event) => patchTheme({ starMeteor: event.target.checked })}
+                    />
+                  </label>
+                  <label>
+                    巨字（2 字）
+                    <input
+                      className="desk-in"
+                      maxLength={2}
+                      value={theme.voidGlyphs}
+                      onChange={(event) => patchTheme({ voidGlyphs: event.target.value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="desk-ink-flip"
+                    onClick={() =>
+                      patchTheme({
+                        starAccent: 'blue',
+                        starDensity: 60,
+                        starFog: 55,
+                        starGrain: 50,
+                        starMeteor: true,
+                        voidGlyphs: '虚空',
+                      })
+                    }
+                  >
+                    恢复默认星空
+                  </button>
+                </>
+              ) : (
+              <>
               <button
                 type="button"
                 className="desk-ink-flip"
@@ -601,6 +745,8 @@ export function WorldDesktop() {
                 </label>
               </div>
               <button type="submit">应用这张纸</button>
+              </>
+              )}
             </form>
           ) : null}
 
